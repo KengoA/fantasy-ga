@@ -3,14 +3,15 @@ LineupGenerator to read csv files, optimize the player lineup, and return the li
 """
 
 import csv
-from typing import List
+
 import numpy as np
+
 from fantasy_ga.configs import (
-    Site,
-    ContestConfig,
-    ModelConfig,
     POSITIONS,
     SALARY_CAPS,
+    ContestConfig,
+    ModelConfig,
+    Site,
 )
 
 
@@ -29,7 +30,7 @@ class LineupGenerator:
         """
         self._cc: ContestConfig = cc
         self._mc: ModelConfig = mc
-        self._positions: List[str] = POSITIONS[self._cc.site][self._cc.league]
+        self._positions: list[str] = POSITIONS[self._cc.site][self._cc.league]
         self._salary_cap: int = SALARY_CAPS[self._cc.site][self._cc.league]
         self.id_to_name: dict = {}
         self.id_to_salary: dict = {}
@@ -71,7 +72,7 @@ class LineupGenerator:
         Raises:
             NotImplementedError: Raised for FanDuel format for now.
         """
-        with open(filepath, mode="r") as f:
+        with open(filepath) as f:
             reader = csv.reader(f)
             _ = next(reader)
             players = []
@@ -80,7 +81,7 @@ class LineupGenerator:
                     self.id_to_name[int(row[3])] = row[2]
                     self.id_to_salary[int(row[3])] = int(row[5])
                     players.append(
-                        [int(row[3]), int((row[5])), float(row[-1])]
+                        [int(row[3]), int(row[5]), float(row[-1])]
                         + self.encode_position(row[4])
                     )
             elif self._cc.site == Site.FD:
@@ -126,7 +127,7 @@ class LineupGenerator:
         top_n_scores = (-self.scores).argsort()[:n]
         return (
             self.lineups.take(top_n_scores.astype(int), 0),
-            self.scores.take(top_n_scores.astype(int), 0)
+            self.scores.take(top_n_scores.astype(int), 0),
         )
 
     def calc_scores(self):
@@ -135,7 +136,7 @@ class LineupGenerator:
         """
         scores = []
         for lineup in self.lineups:
-            sal, fpts = self.m[np.in1d(self.m[:, 0], lineup.astype(int))][
+            sal, fpts = self.m[np.isin(self.m[:, 0], lineup.astype(int))][
                 :, [1, 2]
             ].sum(axis=0)
             scores.append(fpts) if sal <= self._salary_cap and len(

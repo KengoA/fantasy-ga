@@ -1,5 +1,5 @@
 from fantasy_ga import LineupGenerator
-from fantasy_ga.configs import Site, League, ModelConfig, ContestConfig
+from fantasy_ga.configs import ContestConfig, League, ModelConfig, Site
 
 if __name__ == "__main__":
     data_path = "examples/DraftKings/NBA/DKSalaries.csv"

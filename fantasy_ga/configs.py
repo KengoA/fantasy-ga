@@ -4,7 +4,6 @@ Configurations for Contests and Optimizer Model
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
 
 
 class League(Enum):
@@ -98,11 +97,11 @@ class ModelConfig:
         All parameters are optional and have default values if not specified.
     """
 
-    n_pop: Optional[int] = 1000
-    n_breed: Optional[int] = 30
-    n_mutate: Optional[int] = 30
-    n_gen: Optional[int] = 16
-    n_compound: Optional[int] = 5
+    n_pop: int | None = 1000
+    n_breed: int | None = 30
+    n_mutate: int | None = 30
+    n_gen: int | None = 16
+    n_compound: int | None = 5
 
     def __post_init__(self) -> None:
         for name in ("n_pop", "n_breed", "n_mutate", "n_gen", "n_compound"):

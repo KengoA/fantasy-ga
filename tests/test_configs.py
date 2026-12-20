@@ -1,5 +1,6 @@
 import pytest
-from fantasy_ga.configs import ContestConfig, ModelConfig, Site, League
+
+from fantasy_ga.configs import ContestConfig, League, ModelConfig, Site
 
 
 # Normal cases for ContestConfig

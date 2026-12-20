@@ -65,7 +65,7 @@ If you would like to use custom numpy array for data matrix instead of csv files
 
 ```Python
 cc = ContestConfig(Site.DK, League.NBA)
-mc = ModelConfig() # use default
+mc = ModelConfig()  # use default
 m = np.array(
     [
         [0, 6600, 36.46503, 0, 0, 0, 1, 1, 0, 1, 1],

@@ -1,5 +1,9 @@
 lint:
-	black .
+	uv run ruff check .
+	uv run ruff format --check .
+
+format:
+	uv run ruff format .
 
 test:
-	python -m pytest tests/
+	uv run pytest tests/
