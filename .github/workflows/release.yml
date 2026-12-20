@@ -29,8 +29,11 @@ jobs:
       - name: Set up Python
         run: uv python install 3.13
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install dependencies
-        run: uv sync --locked --python 3.13
+        run: uv sync --locked --all-extras --python 3.13
 
       - name: Lint and format check
         run: |
@@ -38,15 +41,16 @@ jobs:
           uv run ruff format --check .
 
       - name: Run tests
-        run: uv run pytest tests/
+        run: uv run pytest --cov=fantasy_ga --cov-report=term-missing --cov-fail-under=100 tests/
 
-  publish:
+  prepare:
     needs: test
     runs-on: ubuntu-latest
-    environment: pypi
     permissions:
-      id-token: write
       contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,6 +65,7 @@ jobs:
         run: uv python install 3.13
 
       - name: Bump or sync version
+        id: version
         env:
           EVENT_NAME: ${{ github.event_name }}
           BUMP_TYPE: ${{ inputs.bump }}
@@ -85,30 +90,31 @@ jobs:
                   version = f"{major}.{minor + 1}.0"
               else:
                   version = f"{major}.{minor}.{patch + 1}"
+              tag = version
           else:
-              version = os.environ["TAG_NAME"].lstrip("v")
+              tag = os.environ["TAG_NAME"]
+              version = tag.lstrip("v")
 
-          new_pyproject, n1 = re.subn(
-              r'^(version\s*=\s*")[^"]*(")',
-              rf'\g<1>{version}\g<2>',
-              pyproject_text,
-              count=1,
-              flags=re.MULTILINE,
-          )
-          assert n1 == 1, "Failed to update version in pyproject.toml"
-          pyproject.write_text(new_pyproject)
+          for path_str, pattern in [
+              ("pyproject.toml", r'^(version\s*=\s*")[^"]*(")'),
+              ("fantasy_ga/__init__.py", r'^(__version__\s*=\s*")[^"]*(")'),
+              ("rust/Cargo.toml", r'^(version\s*=\s*")[^"]*(")'),
+              ("rust/pyproject.toml", r'^(version\s*=\s*")[^"]*(")'),
+          ]:
+              p = pathlib.Path(path_str)
+              updated, count = re.subn(
+                  pattern,
+                  rf'\g<1>{version}\g<2>',
+                  p.read_text(),
+                  count=1,
+                  flags=re.MULTILINE,
+              )
+              assert count == 1, f"Failed to update version in {path_str}"
+              p.write_text(updated)
 
-          init_file = pathlib.Path("fantasy_ga/__init__.py")
-          new_init, n2 = re.subn(
-              r'^(__version__\s*=\s*")[^"]*(")',
-              rf'\g<1>{version}\g<2>',
-              init_file.read_text(),
-              count=1,
-              flags=re.MULTILINE,
-          )
-          assert n2 == 1, "Failed to update __version__ in fantasy_ga/__init__.py"
-          init_file.write_text(new_init)
-
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out_file:
+              out_file.write(f"version={version}\n")
+              out_file.write(f"tag={tag}\n")
           with open(os.environ["GITHUB_ENV"], "a") as env_file:
               env_file.write(f"NEW_VERSION={version}\n")
           EOF
@@ -118,7 +124,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pyproject.toml fantasy_ga/__init__.py uv.lock
+          git add pyproject.toml fantasy_ga/__init__.py rust/Cargo.toml rust/pyproject.toml uv.lock
           if ! git diff --cached --quiet; then
             git commit -m "Bump version to ${NEW_VERSION}"
             git push
@@ -134,8 +140,66 @@ jobs:
             --generate-notes \
             --target "${GITHUB_REF_NAME}"
 
-      - name: Build distribution
+  build-rust:
+    needs: prepare
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sdist: "true"
+          - os: macos-latest
+            sdist: "false"
+          - os: windows-latest
+            sdist: "false"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Rust wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: --release --out dist --manifest-path rust/Cargo.toml ${{ matrix.sdist == 'true' && '--sdist' || '' }}
+
+      - name: Upload Rust artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-dist-${{ matrix.os }}
+          path: dist/*
+
+  publish:
+    needs: [prepare, build-rust]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Build Python distribution
         run: uv build
 
-      - name: Publish package to PyPI
+      - name: Download Rust artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: rust-dist-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish packages to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

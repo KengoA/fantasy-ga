@@ -43,8 +43,11 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
-      - name: Install dependencies
-        run: uv sync --locked --python ${{ matrix.python-version }}
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies (NumPy + Rust backends)
+        run: uv sync --locked --all-extras --python ${{ matrix.python-version }}
 
       - name: Run tests
         run: uv run pytest --cov=fantasy_ga --cov-report=term-missing --cov-fail-under=100 tests/

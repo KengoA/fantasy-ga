@@ -7,3 +7,6 @@ format:
 
 test:
 	uv run pytest --cov=fantasy_ga --cov-report=term-missing --cov-fail-under=100 tests/
+
+benchmark:
+	uv run python scripts/benchmark.py

@@ -12,9 +12,11 @@
 
 
 ## Installation
-Dependencies: `numpy`
+Install with the Rust backend (recommended, ~44x faster, no `numpy` required) or the NumPy backend:
 ```bash
-pip install fantasy-ga
+pip install "fantasy-ga[rust]"
+# or
+pip install "fantasy-ga[numpy]"
 ```
 
 ## Usage
@@ -43,7 +45,7 @@ mc = ModelConfig(
     n_compound = 5
 )
 
-model = LineupGenerator(cc, mc)
+model = LineupGenerator(cc, mc)  # defaults to backend="auto" (uses Rust if installed, else NumPy)
 model.read_csv(data_path)
 model.fit()
 # If top_n is not specified, it will save max(500, number of total lineups) lineups sorted by scores
@@ -59,29 +61,27 @@ print(
     """
 )
 ```
-### Using custom `numpy.array` for player data
-Alternatively, you can provide a `numpy.array` where the first 3 columns correspond to player ID, salary, fantasy points (FPTS), followed by position information. For instance, the columns correspond to `id,salary,fpts,PG,SG,SF,PF,C,G,F,UTIL` for DraftKings Fantasy Basketball. 
+### Using a custom player matrix (`set_matrix`)
+Alternatively, you can pass a 2D Python list where the first 3 columns correspond to player ID, salary, fantasy points (FPTS), followed by position indicators. For instance, the columns correspond to `id,salary,fpts,PG,SG,SF,PF,C,G,F,UTIL` for DraftKings Fantasy Basketball.
 
-If you would like to use custom numpy array for data matrix instead of csv files, you can do so by using the `set_matrix()` method. For example
+If you would like to use a custom matrix instead of CSV files, pass it to `set_matrix()`:
 
-```Python
+```python
 cc = ContestConfig(Site.DK, League.NBA)
 mc = ModelConfig()  # use default
-m = np.array(
-    [
-        [0, 6600, 36.46503, 0, 0, 0, 1, 1, 0, 1, 1],
-        [1, 4200, 26.760368, 0, 0, 1, 1, 0, 0, 1, 1],
-        [2, 3000, 4.38538, 1, 1, 0, 0, 0, 1, 0, 1],
-        [3, 5000, 27.175564, 0, 0, 0, 0, 1, 0, 0, 1],
-        [4, 3400, 16.734577, 0, 1, 1, 0, 0, 1, 1, 1],
-        [5, 5900, 3.4382372, 0, 1, 1, 0, 0, 1, 1, 1],
-        [6, 3000, -0.18490964, 1, 1, 0, 0, 0, 1, 0, 1],
-        [7, 3000, 11.075589, 0, 0, 1, 1, 0, 0, 1, 1],
-        [8, 3000, 6.469783, 0, 0, 0, 0, 1, 0, 0, 1],
-        [9, 3000, 8.459954, 0, 0, 0, 0, 1, 0, 0, 1],
-        [10, 5700, 33.98281, 0, 0, 0, 1, 1, 0, 1, 1],
-    ]
-)
+m = [
+    [0, 6600, 36.46503, 0, 0, 0, 1, 1, 0, 1, 1],
+    [1, 4200, 26.760368, 0, 0, 1, 1, 0, 0, 1, 1],
+    [2, 3000, 4.38538, 1, 1, 0, 0, 0, 1, 0, 1],
+    [3, 5000, 27.175564, 0, 0, 0, 0, 1, 0, 0, 1],
+    [4, 3400, 16.734577, 0, 1, 1, 0, 0, 1, 1, 1],
+    [5, 5900, 3.4382372, 0, 1, 1, 0, 0, 1, 1, 1],
+    [6, 3000, -0.18490964, 1, 1, 0, 0, 0, 1, 0, 1],
+    [7, 3000, 11.075589, 0, 0, 1, 1, 0, 0, 1, 1],
+    [8, 3000, 6.469783, 0, 0, 0, 0, 1, 0, 0, 1],
+    [9, 3000, 8.459954, 0, 0, 0, 0, 1, 0, 0, 1],
+    [10, 5700, 33.98281, 0, 0, 0, 1, 1, 0, 1, 1],
+]
 model = LineupGenerator(cc, mc)
 model.set_matrix(m)
 model.fit()
@@ -92,7 +92,7 @@ model.fit()
 
 ### CLI
 
-`--site` accepts `DraftKings` (`DK`) or `FanDuel` (`FD`), and `--league` accepts `NBA`, `NFL`, `MLB`, or `NHL`.
+`--site` accepts `DraftKings` (`DK`) or `FanDuel` (`FD`), `--league` accepts `NBA`, `NFL`, `MLB`, or `NHL`, and `--backend` accepts `auto` (default), `rust`, or `numpy`.
 
 As a Python module
 ```

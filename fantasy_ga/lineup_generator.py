@@ -3,9 +3,9 @@ LineupGenerator to read csv files, optimize the player lineup, and return the li
 """
 
 import csv
+from typing import Any
 
-import numpy as np
-
+from fantasy_ga.backends import EngineBackend, get_backend
 from fantasy_ga.configs import (
     POSITIONS,
     SALARY_CAPS,
@@ -21,6 +21,7 @@ class LineupGenerator:
         self,
         cc: ContestConfig,
         mc: ModelConfig,
+        backend: str | EngineBackend = "auto",
     ):
         """
         Initialize the LineupGenerator.
@@ -28,47 +29,26 @@ class LineupGenerator:
         Args:
             cc (ContestConfig): Contest configuration including site and league information.
             mc (ModelConfig): Model configuration including parameters for the genetic algorithm.
+            backend (str | EngineBackend): Compute backend ("auto", "rust", "numpy", or EngineBackend instance).
         """
         self._cc: ContestConfig = cc
         self._mc: ModelConfig = mc
         self._positions: list[str] = POSITIONS[self._cc.site][self._cc.league]
         self._salary_cap: int = SALARY_CAPS[self._cc.site][self._cc.league]
+        self._backend: EngineBackend = get_backend(backend)
         self.id_to_name: dict = {}
         self.id_to_salary: dict = {}
         self._internal_to_external_id: dict[int, str] = {}
-        self.m: np.ndarray = None
-        self.lineups: np.ndarray = []
-        self.scores: np.ndarray = []
+        self.m: Any = None
+        self._loaded_m: Any = None
+        self.lineups: Any = []
+        self.scores: Any = []
         self.pos_start_idx: int = 3
-        self._rng = np.random.default_rng()
-        self._ids: np.ndarray | None = None
-        self._salaries: np.ndarray | None = None
-        self._fpts: np.ndarray | None = None
-        self._pos_matrix: np.ndarray | None = None
-        self._pos_candidates: list[np.ndarray] = []
-        self._sorted_order: np.ndarray | None = None
-        self._sorted_ids: np.ndarray | None = None
 
-    def _prepare_matrix(self) -> None:
-        """Precompute vectorized lookup tables from self.m."""
-        self._ids = self.m[:, 0].astype(int)
-        self._salaries = self.m[:, 1]
-        self._fpts = self.m[:, 2]
-        self._pos_matrix = self.m[:, self.pos_start_idx :].astype(bool)
-        self._pos_candidates = [
-            np.flatnonzero(self._pos_matrix[:, j])
-            for j in range(self._pos_matrix.shape[1])
-        ]
-        self._sorted_order = np.argsort(self._ids)
-        self._sorted_ids = self._ids[self._sorted_order]
-
-    def _ids_to_rows(self, lineups: np.ndarray) -> np.ndarray:
-        """Map an array of player IDs to 0-based row indices in self.m."""
-        if self._sorted_ids is None:
-            self._prepare_matrix()
-        return self._sorted_order[
-            np.searchsorted(self._sorted_ids, lineups.astype(int))
-        ]
+    def _sync_backend(self) -> None:
+        if self.m is not self._loaded_m:
+            self._backend.set_matrix(self.m, self.pos_start_idx, self._salary_cap)
+            self._loaded_m = self.m
 
     def encode_position(self, s: str) -> list[int]:
         """
@@ -141,18 +121,17 @@ class LineupGenerator:
                     players.append([idx, salary, fpts] + self.encode_position(pos_str))
             else:
                 raise ValueError(f"Unsupported site: {self._cc.site}")
-        self.m = np.array(players)
-        self._prepare_matrix()
+        self.set_matrix(players)
 
-    def set_matrix(self, m: np.array):
+    def set_matrix(self, m: Any):
         """
-        Set the player matrix directly using numpy array.
+        Set the player matrix directly using a 2D sequence or numpy array.
 
         Args:
-            m (np.array): Player matrix where each row consists of id, salary, fpts followed by a vector of positions for the corresponding sport.
+            m (Sequence[Sequence[float]] | np.ndarray): Player matrix where each row consists of id, salary, fpts followed by a vector of positions for the corresponding sport.
         """
         self.m = m
-        self._prepare_matrix()
+        self._sync_backend()
 
     def export_csv(self, filepath: str, top_n: int = None):
         """
@@ -171,12 +150,12 @@ class LineupGenerator:
             for lineup in lineups:
                 w.writerow(
                     [
-                        self._internal_to_external_id.get(_id, _id)
-                        for _id in lineup.astype(int)
+                        self._internal_to_external_id.get(int(_id), int(_id))
+                        for _id in lineup
                     ]
                 )
 
-    def get_top_n_lineups(self, n: int) -> np.ndarray:
+    def get_top_n_lineups(self, n: int) -> tuple[Any, Any]:
         """
         Get the top N lineups based on predicted Fantasy Point totals.
 
@@ -184,106 +163,52 @@ class LineupGenerator:
             n (int): Number of lineups to return
 
         Returns:
-            np.ndarray: An array of lineups sorted by highest to lowest FPTS scores
+            tuple: `(lineups, scores)` sorted by highest to lowest FPTS scores
         """
-        top_n_scores = (-self.scores).argsort()[:n]
+        if hasattr(self.scores, "argsort") and hasattr(self.lineups, "take"):
+            top_n_scores = (-self.scores).argsort()[:n]
+            return (
+                self.lineups.take(top_n_scores.astype(int), 0),
+                self.scores.take(top_n_scores.astype(int), 0),
+            )
+        top_idx = sorted(
+            range(len(self.scores)), key=lambda i: self.scores[i], reverse=True
+        )[:n]
         return (
-            self.lineups.take(top_n_scores.astype(int), 0),
-            self.scores.take(top_n_scores.astype(int), 0),
+            [self.lineups[i] for i in top_idx],
+            [self.scores[i] for i in top_idx],
         )
 
     def calc_scores(self):
         """
         Calculate scores for each lineup based on salary cap and position constraints.
         """
-        if len(self.lineups) == 0:
-            self.scores = np.empty(0, dtype=float)
-            return
-        rows = self._ids_to_rows(self.lineups)
-        salaries = self._salaries[rows].sum(axis=1)
-        fpts = self._fpts[rows].sum(axis=1)
-        sorted_r = np.sort(rows, axis=1)
-        all_unique = np.all(sorted_r[:, 1:] != sorted_r[:, :-1], axis=1)
-        valid = (salaries <= self._salary_cap) & all_unique
-        self.scores = np.where(valid, fpts, -1.0)
+        self._sync_backend()
+        self.scores = self._backend.calc_scores(self.lineups)
 
-    def create_random_lineups(self) -> np.ndarray:
+    def create_random_lineups(self) -> Any:
         """
         Create random lineups.
 
         Returns:
-            np.array: An array of random lineups satisfying the position constraints.
+            list[list[int]] | np.ndarray: Random lineups satisfying the position constraints.
         """
-        if self._pos_matrix is None:
-            self._prepare_matrix()
-
-        n_pop = self._mc.n_pop
-        n_pos = len(self._pos_candidates)
-        if n_pop == 0:
-            return np.empty((0, n_pos), dtype=self._ids.dtype)
-
-        rows = np.empty((n_pop, n_pos), dtype=np.intp)
-        for j, cands in enumerate(self._pos_candidates):
-            rows[:, j] = cands[self._rng.integers(0, len(cands), size=n_pop)]
-
-        sorted_r = np.sort(rows, axis=1)
-        dup_idx = np.flatnonzero(np.any(sorted_r[:, 1:] == sorted_r[:, :-1], axis=1))
-        while len(dup_idx) > 0:
-            n_dup = len(dup_idx)
-            for j, cands in enumerate(self._pos_candidates):
-                rows[dup_idx, j] = cands[self._rng.integers(0, len(cands), size=n_dup)]
-            sorted_r = np.sort(rows[dup_idx], axis=1)
-            still_dup = np.any(sorted_r[:, 1:] == sorted_r[:, :-1], axis=1)
-            dup_idx = dup_idx[still_dup]
-
-        return self._ids[rows]
+        self._sync_backend()
+        return self._backend.create_random_lineups(self._mc.n_pop)
 
     def breed(self):
         """
         Create new lineups by randomising the elements from the top two lineups in terms of scores.
         """
-        parents_idx = (-self.scores).argsort()[:2]
-        parents = self.lineups.take(parents_idx, 0)
-
-        if np.array_equal(*parents):
-            self.lineups = parents
-            return
-
-        n_pos = len(self._positions)
-        mask = self._rng.integers(0, 2, size=(self._mc.n_breed, n_pos))
-        new_lineups = parents[mask, np.arange(n_pos)]
-        self.lineups = np.vstack([parents, new_lineups])
+        self._sync_backend()
+        self.lineups = self._backend.breed(self.lineups, self.scores, self._mc.n_breed)
 
     def mutate(self):
         """
         Create new lineups by randomly swapping elements
         """
-        n_mutate = self._mc.n_mutate
-        if n_mutate == 0 or len(self.lineups) == 0:
-            return
-        if self._pos_matrix is None:
-            self._prepare_matrix()
-
-        mutate_idx = self._rng.integers(0, self.lineups.shape[0], size=n_mutate)
-        mutated = self.lineups[mutate_idx].copy()
-        orig_rows = self._ids_to_rows(mutated)
-        n_players = self.m.shape[0]
-        n_pos = len(self._positions)
-
-        for i in range(n_mutate):
-            while True:
-                mutant_row = int(self._rng.integers(0, n_players))
-                pos_slot = int(self._rng.integers(0, n_pos))
-                orig_row = int(orig_rows[i, pos_slot])
-                shared = np.flatnonzero(
-                    self._pos_matrix[mutant_row] & self._pos_matrix[orig_row]
-                )
-                if len(shared) > 0:
-                    swap_pos = int(shared[self._rng.integers(0, len(shared))])
-                    mutated[i, swap_pos] = self._ids[mutant_row]
-                    break
-
-        self.lineups = np.vstack([self.lineups, mutated])
+        self._sync_backend()
+        self.lineups = self._backend.mutate(self.lineups, self._mc.n_mutate)
 
     def evolve(self):
         """
@@ -298,9 +223,11 @@ class LineupGenerator:
         """
         Repeat the evolve process with several initial populations
         """
-        self.lineups = self.create_random_lineups()
-        for _ in range(self._mc.n_compound):
-            self.calc_scores()
-            self.evolve()
-            self.lineups = np.vstack([self.lineups, self.create_random_lineups()])
-        self.calc_scores()
+        self._sync_backend()
+        self.lineups, self.scores = self._backend.fit(
+            self._mc.n_pop,
+            self._mc.n_gen,
+            self._mc.n_breed,
+            self._mc.n_mutate,
+            self._mc.n_compound,
+        )
