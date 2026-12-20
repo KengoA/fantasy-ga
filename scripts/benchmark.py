@@ -53,15 +53,15 @@ def run_benchmark(
             pstats.Stats(pr, stream=s).sort_stats("tottime").print_stats(12)
             print(s.getvalue())
 
-    avg_s = sum(timings) / len(timings)
-    min_s = min(timings)
-    max_s = max(timings)
+    avg_ms = (sum(timings) / len(timings)) * 1000
+    min_ms = min(timings) * 1000
+    max_ms = max(timings) * 1000
     print(
         f"Config: n_pop={n_pop}, n_gen={n_gen}, n_breed={n_breed}, "
         f"n_mutate={n_mutate}, n_compound={n_compound} ({runs} runs)"
     )
     print(
-        f"Timing: avg={avg_s:.4f}s, min={min_s:.4f}s, max={max_s:.4f}s "
+        f"Timing: avg={avg_ms:.2f}ms, min={min_ms:.2f}ms, max={max_ms:.2f}ms "
         f"(best FPTS={best_score:.2f})"
     )
 
