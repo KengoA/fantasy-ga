@@ -156,7 +156,6 @@ impl RustBackend {
         if n_mutate == 0 || n_lineups == 0 {
             return;
         }
-        let n_players = self.ids.len();
         let mut buf = vec![0usize; self.n_pos];
         for i in 0..n_mutate {
             let src_idx = self.rng.usize(..n_lineups);
@@ -165,29 +164,9 @@ impl RustBackend {
 
             let n_swaps = if i % 2 == 1 && self.n_pos >= 2 { 2 } else { 1 };
             for _ in 0..n_swaps {
-                loop {
-                    let mutant_row = self.rng.usize(..n_players);
-                    let pos_slot = self.rng.usize(..self.n_pos);
-                    let orig_row = buf[pos_slot];
-                    let shared = self.pos_masks[mutant_row] & self.pos_masks[orig_row];
-                    if shared != 0 {
-                        let count = shared.count_ones() as usize;
-                        let mut target = self.rng.usize(..count);
-                        let mut mask = shared;
-                        let mut swap_pos = 0usize;
-                        while mask != 0 {
-                            let bit = mask.trailing_zeros() as usize;
-                            if target == 0 {
-                                swap_pos = bit;
-                                break;
-                            }
-                            target -= 1;
-                            mask &= mask - 1;
-                        }
-                        buf[swap_pos] = mutant_row;
-                        break;
-                    }
-                }
+                let swap_pos = self.rng.usize(..self.n_pos);
+                let cands = &self.pos_candidates[swap_pos];
+                buf[swap_pos] = cands[self.rng.usize(..cands.len())];
             }
             rows.extend_from_slice(&buf);
         }
