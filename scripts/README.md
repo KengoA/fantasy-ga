@@ -40,6 +40,6 @@ All benchmarks below were measured on `0.7.0+` (Apple Silicon, macOS, CPython 3.
 
 ### Convergence Over Time
 
-Measured across `n_compound = [1, 3, 5, 8, 10, 12, 15]` (`n_pop=5000, n_gen=60, n_breed=200, n_mutate=200`, averaged over 5 trials per point) on the synthetic 500-player NBA pool:
+Measured across `n_compound = [1, 3, 5, 8, 10, 12, 15]` (`n_pop=5000, n_gen=60, n_breed=200, n_mutate=200`, averaged over 10 trials per point) on the synthetic 500-player NBA pool:
 
 ![FPTS Convergence Plot](convergence.png)
