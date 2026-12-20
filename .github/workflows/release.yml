@@ -1,0 +1,133 @@
+name: Release to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump type"
+        required: true
+        default: "patch"
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run tests
+        run: python -m pytest tests/
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.target_commitish || github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Bump or sync version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BUMP_TYPE: ${{ inputs.bump }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'EOF'
+          import os
+          import pathlib
+          import re
+
+          pyproject = pathlib.Path("pyproject.toml")
+          pyproject_text = pyproject.read_text()
+
+          if os.environ["EVENT_NAME"] == "workflow_dispatch":
+              m = re.search(r'^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"', pyproject_text, re.MULTILINE)
+              assert m, "Could not parse X.Y.Z version in pyproject.toml"
+              major, minor, patch = map(int, m.groups())
+              bump = os.environ["BUMP_TYPE"]
+              if bump == "major":
+                  version = f"{major + 1}.0.0"
+              elif bump == "minor":
+                  version = f"{major}.{minor + 1}.0"
+              else:
+                  version = f"{major}.{minor}.{patch + 1}"
+          else:
+              version = os.environ["TAG_NAME"].lstrip("v")
+
+          new_pyproject, n1 = re.subn(
+              r'^(version\s*=\s*")[^"]*(")',
+              rf'\g<1>{version}\g<2>',
+              pyproject_text,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          assert n1 == 1, "Failed to update version in pyproject.toml"
+          pyproject.write_text(new_pyproject)
+
+          init_file = pathlib.Path("fantasy_ga/__init__.py")
+          new_init, n2 = re.subn(
+              r'^(__version__\s*=\s*")[^"]*(")',
+              rf'\g<1>{version}\g<2>',
+              init_file.read_text(),
+              count=1,
+              flags=re.MULTILINE,
+          )
+          assert n2 == 1, "Failed to update __version__ in fantasy_ga/__init__.py"
+          init_file.write_text(new_init)
+
+          with open(os.environ["GITHUB_ENV"], "a") as env_file:
+              env_file.write(f"NEW_VERSION={version}\n")
+          EOF
+
+      - name: Commit and push version bump
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pyproject.toml fantasy_ga/__init__.py
+          if ! git diff --cached --quiet; then
+            git commit -m "Bump version to ${NEW_VERSION}"
+            git push
+          fi
+
+      - name: Create GitHub Release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${NEW_VERSION}" \
+            --title "${NEW_VERSION}" \
+            --generate-notes \
+            --target "${GITHUB_REF_NAME}"
+
+      - name: Build distribution
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - name: Publish package to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
