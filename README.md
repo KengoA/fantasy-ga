@@ -39,14 +39,16 @@ export_path = "examples/DraftKings/NBA/export.csv"
 
 cc = ContestConfig(Site.DK, League.NBA)
 mc = ModelConfig(
-    n_pop=1000,      # initial population of random lineups
-    n_gen=16,        # evolution generations per compound round
-    n_breed=30,      # child lineups created per generation
-    n_mutate=30,     # mutations applied per generation
-    n_compound=5,    # compound rounds with fresh random populations
+    n_pop=1000,  # initial population of random lineups
+    n_gen=16,  # evolution generations per compound round
+    n_breed=30,  # child lineups created per generation
+    n_mutate=30,  # mutations applied per generation
+    n_compound=5,  # compound rounds with fresh random populations
 )
 
-model = LineupGenerator(cc, mc)  # defaults to backend="auto" (Rust if installed, else NumPy)
+model = LineupGenerator(
+    cc, mc
+)  # defaults to backend="auto" (Rust if installed, else NumPy)
 model.read_csv(data_path)
 model.fit()
 model.export_csv(export_path, top_n=3)
