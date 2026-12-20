@@ -13,7 +13,7 @@
 
 ## Installation
 
-Install with the Rust backend (recommended, ~44x faster, no `numpy` required) or the NumPy backend:
+Install with the Rust backend (recommended) or the NumPy backend:
 
 ```bash
 pip install "fantasy-ga[rust]"
@@ -135,7 +135,16 @@ Run `fantasy-ga --help` for all options or `fantasy-ga --version` to check the i
 - `"numpy"`: Requires `fantasy-ga[numpy]`. Uses vectorized NumPy operations.
 - Custom: Pass any object implementing `EngineBackend` to `LineupGenerator(cc, mc, backend=...)`.
 
-See [scripts/README.md](scripts/README.md) for NumPy vs. Rust benchmark results.
+See [scripts/README.md](scripts/README.md) for full details.
+
+### Benchmarks
+
+Measured on Apple Silicon (macOS, CPython 3.14.0) with `examples/DraftKings/NBA/DKSalariesExample.csv`:
+
+| Workload | `numpy` | `rust` | Speedup |
+|---|---:|---:|---:|
+| Standard (`n_pop=2000, n_gen=32, n_compound=10`) | 0.3499s | 0.0080s | ~44x |
+| Heavy (`n_pop=5000, n_gen=64, n_compound=15`) | 1.2919s | 0.0234s | ~55x |
 
 ---
 
