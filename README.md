@@ -2,73 +2,71 @@
 
 [![Downloads](https://static.pepy.tech/badge/fantasy-ga)](https://pepy.tech/project/fantasy-ga) [![Downloads](https://static.pepy.tech/badge/fantasy-ga/month)](https://pepy.tech/project/fantasy-ga)
 
-**fantasy-ga** is a Python module and a command line tool that uses the genetic algorithm to automate the generation of fantasy sports lineups. Currently supported platforms and leagues are as follows. 
+**fantasy-ga** is a Python library and CLI tool that uses a genetic algorithm to generate optimal daily fantasy sports (DFS) lineups, with interchangeable Rust (PyO3) and NumPy compute backends.
 
+| Platform | NBA | NFL | MLB | NHL |
+|---|:---:|:---:|:---:|:---:|
+| DraftKings (`Site.DK`) | ✅ | ✅ | ✅ | ✅ |
+| FanDuel (`Site.FD`) | ✅ | ✅ | ✅ | ✅ |
 
-|   | NBA | NFL  | MLB  | NHL  |
-|---|---|---|---|---|
-| DraftKings  |  ✅  | ✅  |  ✅  |  ✅  |
-| FanDuel     |  ✅  | ✅  |  ✅  |  ✅  |
-
+---
 
 ## Installation
+
 Install with the Rust backend (recommended, ~44x faster, no `numpy` required) or the NumPy backend:
+
 ```bash
 pip install "fantasy-ga[rust]"
 # or
 pip install "fantasy-ga[numpy]"
 ```
 
-## Usage
+Requires Python `>=3.11`.
 
-### Python
-`LineupGenerator` class supports csv files exported from daily fantasy sports platforms for a given contest.
+---
+
+## Quickstart
+
+### Python API
+
+`LineupGenerator` reads player pool CSVs exported from DraftKings or FanDuel, optimizes lineups, and exports contest-ready CSVs:
 
 ```python
-from fantasy_ga import LineupGenerator
-from fantasy_ga.configs import Site, League, ModelConfig, ContestConfig
+from fantasy_ga import ContestConfig, League, LineupGenerator, ModelConfig, Site
 
 data_path = "examples/DraftKings/NBA/DKSalariesExample.csv"
 export_path = "examples/DraftKings/NBA/export.csv"
 
 cc = ContestConfig(Site.DK, League.NBA)
 mc = ModelConfig(
-    # initial population of random lineups
-    n_pop = 1000
-    # number of evolutions to itererate breeding and mutation for
-    n_gen = 16
-    # number of children lineups to choose from two best lineups
-    n_breed = 30
-    # number of random mutations for each evolution
-    n_mutate = 30
-    # number of compound evolutions with additional random lineups
-    n_compound = 5
+    n_pop=1000,      # initial population of random lineups
+    n_gen=16,        # evolution generations per compound round
+    n_breed=30,      # child lineups created per generation
+    n_mutate=30,     # mutations applied per generation
+    n_compound=5,    # compound rounds with fresh random populations
 )
 
-model = LineupGenerator(cc, mc)  # defaults to backend="auto" (uses Rust if installed, else NumPy)
+model = LineupGenerator(cc, mc)  # defaults to backend="auto" (Rust if installed, else NumPy)
 model.read_csv(data_path)
 model.fit()
-# If top_n is not specified, it will save max(500, number of total lineups) lineups sorted by scores
 model.export_csv(export_path, top_n=3)
 
 lineups, scores = model.get_top_n_lineups(1)
 print(
-    f"""
-    [Best Lineup]
-    Players: {[model.id_to_name[id] for id in lineups[0]]} 
-    Salary Total: {sum([model.id_to_salary[id] for id in lineups[0]])}
-    Expected FPTS: {scores[0]}
-    """
+    f"[Best Lineup]\n"
+    f"Players: {[model.id_to_name[int(pid)] for pid in lineups[0]]}\n"
+    f"Salary Total: ${sum(model.id_to_salary[int(pid)] for pid in lineups[0]):,}\n"
+    f"Expected FPTS: {scores[0]:.2f}"
 )
 ```
-### Using a custom player matrix (`set_matrix`)
-Alternatively, you can pass a 2D Python list where the first 3 columns correspond to player ID, salary, fantasy points (FPTS), followed by position indicators. For instance, the columns correspond to `id,salary,fpts,PG,SG,SF,PF,C,G,F,UTIL` for DraftKings Fantasy Basketball.
 
-If you would like to use a custom matrix instead of CSV files, pass it to `set_matrix()`:
+### Custom Player Matrix (`set_matrix`)
+
+Instead of reading a CSV, you can pass a 2D Python list directly to `set_matrix()`, where the first three columns are `id`, `salary`, `fpts`, followed by one binary eligibility column per roster slot (e.g. `PG,SG,SF,PF,C,G,F,UTIL` for DraftKings NBA):
 
 ```python
 cc = ContestConfig(Site.DK, League.NBA)
-mc = ModelConfig()  # use default
+mc = ModelConfig()  # use defaults
 m = [
     [0, 6600, 36.46503, 0, 0, 0, 1, 1, 0, 1, 1],
     [1, 4200, 26.760368, 0, 0, 1, 1, 0, 0, 1, 1],
@@ -87,27 +85,65 @@ model.set_matrix(m)
 model.fit()
 ```
 
-### Running individual steps of the Genetic Algorithm
-`LineupGenerator` class has two core methods which return optimised lineups. `breed()` method chooses the best two lineups according to the sum of fantasy points with valid positions and swap players randomly (creating _children_ lineups). `mutate()` method randomly swaps players where applicable. `fit()` method wraps around those methods such that those operations are done for multiple generations with additional random lineups.
-
 ### CLI
 
-`--site` accepts `DraftKings` (`DK`) or `FanDuel` (`FD`), `--league` accepts `NBA`, `NFL`, `MLB`, or `NHL`, and `--backend` accepts `auto` (default), `rust`, or `numpy`.
+`--site` accepts `DraftKings` (`DK`) or `FanDuel` (`FD`), `--league` accepts `NBA`, `NFL`, `MLB`, or `NHL`, and `--backend` accepts `auto` (default), `rust`, or `numpy`. All GA parameters have sensible defaults and flags accept both `--kebab-case` and `--snake_case`.
 
-As a Python module
+Quickest run (using defaults):
+```bash
+fantasy-ga --data-path examples/DraftKings/NBA/DKSalariesExample.csv --site dk --league nba
 ```
-$ python -m fantasy_ga --data_path=examples/DraftKings/NBA/DKSalariesExample.csv --export_path=examples/DraftKings/NBA/lineups.csv --site=DraftKings --league=NBA --n_pop=100 --n_gen=5 --n_breed=100 --n_mutate=100 --n_compound=10 --top_n_lineups=3
-```
-or a CLI command
-```
-$ fantasy-ga --data_path=examples/DraftKings/NBA/DKSalariesExample.csv --export_path=examples/DraftKings/NBA/lineups.csv --site=DraftKings --league=NBA --n_pop=100 --n_gen=5 --n_breed=100 --n_mutate=100 --n_compound=10 --top_n_lineups=3
-```
-which generates
-```
-Saved top 3 lineups into "examples/DraftKings/NBA/lineups.csv".
 
-[Best Lineup]
-Players: ['Reggie Jackson', 'Max Strus', 'Anthony Edwards', "Royce O'Neale", 'Nikola Jokic', 'Dejounte Murray', 'John Collins', 'Jarrett Allen']
-Salary Total: 50000
-Expected FPTS: 268.13
+With custom parameters and CSV export (also works via `python -m fantasy_ga`):
+```bash
+fantasy-ga \
+  --data-path examples/FanDuel/NBA/FDSalariesExample.csv \
+  --export-path examples/FanDuel/NBA/lineups.csv \
+  --site fd \
+  --league nba \
+  --n-pop 1000 \
+  --n-gen 16 \
+  --n-breed 30 \
+  --n-mutate 30 \
+  --n-compound 5 \
+  --top-n-lineups 3
+```
+
+Run `fantasy-ga --help` for all options or `fantasy-ga --version` to check the installed version.
+
+---
+
+## How the Genetic Algorithm Works
+
+`LineupGenerator` models DFS lineup optimization as a constrained combinatorial search over roster slots:
+
+1. **Position Encoding & Representation**: Each player is represented by an ID, salary, projected fantasy points (FPTS), and a binary eligibility vector (or 64-bit bitmask in the Rust backend) across the contest's roster slots (e.g., `PG, SG, SF, PF, C, G, F, UTIL` for DraftKings NBA).
+2. **Initial Population (`create_random_lineups`)**: Samples `n_pop` candidate lineups by choosing an eligible player for each roster slot while enforcing unique players within every lineup.
+3. **Fitness Evaluation (`calc_scores`)**: Scores each lineup by summing projected FPTS if all players are unique and total salary is within the contest salary cap (e.g., `$50,000` for DraftKings, `$60,000` for FanDuel NBA/NFL, `$35,000` MLB, `$55,000` NHL). Infeasible lineups receive a penalty score of `-1.0`.
+4. **Elitist Crossover (`breed`)**: Retains the top `k` elite lineups (`max(2, n_breed // 4)`) to prevent premature convergence, and generates `n_breed` child lineups via uniform slot-by-slot crossover between randomly selected elite parents.
+5. **Position-Valid Mutation (`mutate`)**: Appends `n_mutate` mutated lineups by swapping players into compatible roster slots (using shared position eligibility). Half of the mutations perform 1-player swaps for local refinement, and half perform 2-player swaps so the search can trade salary between two positions without violating the cap.
+6. **Compound Evolution (`fit`)**: Repeats `n_gen` generations of `breed` → `mutate` → `calc_scores` across `n_compound` rounds, injecting fresh random lineups between rounds to explore new regions of the search space.
+
+---
+
+## Compute Backends
+
+`LineupGenerator` delegates all GA computation to an `EngineBackend` (`fantasy_ga.backends.EngineBackend`):
+
+- `"auto"` (default): Uses `RustBackend` (`fantasy-ga-rs`) if installed, otherwise falls back to `NumPyBackend`.
+- `"rust"`: Requires `fantasy-ga[rust]`. Runs the entire `fit()` loop in native Rust using `u64` position bitmasks and zero per-generation Python/FFI overhead.
+- `"numpy"`: Requires `fantasy-ga[numpy]`. Uses vectorized NumPy operations.
+- Custom: Pass any object implementing `EngineBackend` to `LineupGenerator(cc, mc, backend=...)`.
+
+See [scripts/README.md](scripts/README.md) for NumPy vs. Rust benchmark results.
+
+---
+
+## Development
+
+```bash
+uv sync --all-extras
+make lint       # ruff check + ruff format --check
+make test       # pytest with 100% coverage requirement
+make benchmark  # run scripts/benchmark.py
 ```

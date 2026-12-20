@@ -1,76 +1,169 @@
 import argparse
 
+from fantasy_ga import __version__
 from fantasy_ga.configs import ContestConfig, League, ModelConfig, Site
 from fantasy_ga.lineup_generator import LineupGenerator
 
+SITE_MAP = {
+    "dk": Site.DK,
+    "draftkings": Site.DK,
+    "fd": Site.FD,
+    "fanduel": Site.FD,
+}
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--data_path",
-        help="File path to the csv file exported from daily fantasy platforms",
+LEAGUE_MAP = {
+    "nba": League.NBA,
+    "nfl": League.NFL,
+    "mlb": League.MLB,
+    "nhl": League.NHL,
+}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fantasy-ga",
+        description="Optimize daily fantasy sports lineups using a genetic algorithm.",
+        epilog=(
+            "Examples:\n"
+            "  fantasy-ga --data-path examples/DraftKings/NBA/DKSalariesExample.csv --site dk --league nba\n"
+            "  fantasy-ga --data-path examples/FanDuel/NFL/FDSalariesExample.csv --site fd --league nfl --export-path lineups.csv"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
+        "-V", "--version", action="version", version=f"%(prog)s {__version__}"
+    )
+    parser.add_argument(
+        "--data-path",
+        "--data_path",
+        dest="data_path",
+        required=True,
+        help="Path to the player pool CSV exported from DraftKings or FanDuel",
+    )
+    parser.add_argument(
+        "--export-path",
         "--export_path",
-        help="File path to export the top lineups",
+        dest="export_path",
+        default=None,
+        help="Optional output CSV path for the top lineups",
     )
     parser.add_argument(
         "--site",
-        help="Site name. Supports DraftKings/DK and FanDuel/FD",
+        required=True,
+        help="DFS site: dk/draftkings or fd/fanduel",
     )
     parser.add_argument(
         "--league",
-        help="League name. Supports NBA, NFL, MLB, NHL",
+        required=True,
+        help="Sports league: nba, nfl, mlb, or nhl",
     )
-    parser.add_argument("--top_n_lineups", help="top N lineups to display")
-    parser.add_argument("--n_pop", help="Number of initial population to sample from")
-    parser.add_argument("--n_gen", help="Number of generations to run evolution cycles")
-    parser.add_argument("--n_breed", help="Number of children lineups to generate")
-    parser.add_argument("--n_mutate", help="Number of mutations for lineups")
-    parser.add_argument("--n_compound", help="Number of compound evolution cycles")
+    parser.add_argument(
+        "--top-n-lineups",
+        "--top_n_lineups",
+        dest="top_n_lineups",
+        type=int,
+        default=3,
+        help="Number of top lineups to export (default: 3)",
+    )
+    parser.add_argument(
+        "--n-pop",
+        "--n_pop",
+        dest="n_pop",
+        type=int,
+        default=1000,
+        help="Initial population size (default: 1000)",
+    )
+    parser.add_argument(
+        "--n-gen",
+        "--n_gen",
+        dest="n_gen",
+        type=int,
+        default=16,
+        help="Number of evolution generations per compound round (default: 16)",
+    )
+    parser.add_argument(
+        "--n-breed",
+        "--n_breed",
+        dest="n_breed",
+        type=int,
+        default=30,
+        help="Number of child lineups generated per generation (default: 30)",
+    )
+    parser.add_argument(
+        "--n-mutate",
+        "--n_mutate",
+        dest="n_mutate",
+        type=int,
+        default=30,
+        help="Number of mutations per generation (default: 30)",
+    )
+    parser.add_argument(
+        "--n-compound",
+        "--n_compound",
+        dest="n_compound",
+        type=int,
+        default=5,
+        help="Number of compound evolution rounds (default: 5)",
+    )
     parser.add_argument(
         "--backend",
         default="auto",
         choices=["auto", "rust", "numpy"],
-        help="Compute backend (auto, rust, or numpy)",
+        help="Compute backend (default: auto)",
     )
+    return parser
 
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
 
-    site_map = {
-        "dk": Site.DK,
-        "draftkings": Site.DK,
-        "fd": Site.FD,
-        "fanduel": Site.FD,
-    }
-    league_map = {
-        "nba": League.NBA,
-        "nfl": League.NFL,
-        "mlb": League.MLB,
-        "nhl": League.NHL,
-    }
-    cc = ContestConfig(
-        site_map.get(args.site.lower(), Site.UNKNOWN),
-        league_map.get(args.league.lower(), League.UNKNOWN),
-    )
+    site = SITE_MAP.get(args.site.lower())
+    if site is None:
+        parser.error(
+            f"Unsupported site {args.site!r}. Choose from: dk, draftkings, fd, fanduel"
+        )
+
+    league = LEAGUE_MAP.get(args.league.lower())
+    if league is None:
+        parser.error(
+            f"Unsupported league {args.league!r}. Choose from: nba, nfl, mlb, nhl"
+        )
+
+    cc = ContestConfig(site, league)
     mc = ModelConfig(
-        n_pop=int(args.n_pop),
-        n_gen=int(args.n_gen),
-        n_breed=int(args.n_breed),
-        n_mutate=int(args.n_mutate),
-        n_compound=int(args.n_compound),
+        n_pop=args.n_pop,
+        n_gen=args.n_gen,
+        n_breed=args.n_breed,
+        n_mutate=args.n_mutate,
+        n_compound=args.n_compound,
     )
 
     model = LineupGenerator(cc, mc, backend=args.backend)
     model.read_csv(args.data_path)
     model.fit()
-    model.export_csv(args.export_path, top_n=int(args.top_n_lineups))
-    print(f"Top {args.top_n_lineups} lineups exported into {args.export_path}")
+
+    if args.export_path:
+        model.export_csv(args.export_path, top_n=args.top_n_lineups)
+        print(f"Top {args.top_n_lineups} lineups exported into {args.export_path}")
 
     lineups, scores = model.get_top_n_lineups(1)
-    print(
-        f"[Best Lineup]\nPlayers: {[model.id_to_name[id] for id in lineups[0]]}\nSalary Total: {sum([model.id_to_salary[id] for id in lineups[0]])}\nExpected FPTS: {scores[0]}"
-    )
+    best_lineup = lineups[0]
+    best_score = float(scores[0])
+    if best_score < 0:
+        print("No valid lineup found within salary cap.")
+        return
+
+    slots = [
+        f"{pos}: {model.id_to_name[int(pid)]} (${model.id_to_salary[int(pid)]:,})"
+        for pos, pid in zip(model._positions, best_lineup)
+    ]
+    total_salary = sum(model.id_to_salary[int(pid)] for pid in best_lineup)
+    print(f"[Best Lineup] (backend={type(model._backend).__name__})")
+    for slot in slots:
+        print(f"  {slot}")
+    print(f"Salary Total: ${total_salary:,} / ${model._salary_cap:,}")
+    print(f"Expected FPTS: {best_score:.2f}")
 
 
 if __name__ == "__main__":
