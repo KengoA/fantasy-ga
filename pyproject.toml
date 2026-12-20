@@ -22,7 +22,7 @@ dependencies = [
 requires-python = ">=3.9"
 
 [project.optional-dependencies]
-dev = ["black", "pip-tools", "pytest", "pydantic"]
+dev = ["black", "pip-tools", "pytest"]
 
 [project.urls]
 Homepage = "https://github.com/KengoA/fantasy-ga"

@@ -2,9 +2,9 @@
 Configurations for Contests and Optimizer Model
 """
 
+from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
-from pydantic import BaseModel, conint
 
 
 class League(Enum):
@@ -62,7 +62,8 @@ SALARY_CAPS = {
 }
 
 
-class ContestConfig(BaseModel):
+@dataclass
+class ContestConfig:
     """
     Config for a contest, specifying the site and league.
 
@@ -74,24 +75,41 @@ class ContestConfig(BaseModel):
     site: Site = Site.DK
     league: League = League.NBA
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.site, Site):
+            raise ValueError(f"Invalid site: {self.site!r}")
+        if not isinstance(self.league, League):
+            raise ValueError(f"Invalid league: {self.league!r}")
 
-class ModelConfig(BaseModel):
+
+@dataclass
+class ModelConfig:
     """
     Config for the optimizer, specifying parameters for the genetic algorithm.
 
     Attributes:
-        n_pop (Optional[conint(ge=0)]): Size of the initial population.
-        n_breed (Optional[conint(ge=0)]): Number of player pairs to breed in each generation.
-        n_mutate (Optional[conint(ge=0)]): Number to players to mutate in each generation.
-        n_gen (Optional[conint(ge=0)]): Number of generations.
-        n_compound (Optional[conint(ge=0)]): Size of initial populations to compound over.
+        n_pop (Optional[int]): Size of the initial population.
+        n_breed (Optional[int]): Number of player pairs to breed in each generation.
+        n_mutate (Optional[int]): Number to players to mutate in each generation.
+        n_gen (Optional[int]): Number of generations.
+        n_compound (Optional[int]): Size of initial populations to compound over.
 
     Note:
         All parameters are optional and have default values if not specified.
     """
 
-    n_pop: Optional[conint(ge=0)] = 1000
-    n_breed: Optional[conint(ge=0)] = 30
-    n_mutate: Optional[conint(ge=0)] = 30
-    n_gen: Optional[conint(ge=0)] = 16
-    n_compound: Optional[conint(ge=0)] = 5
+    n_pop: Optional[int] = 1000
+    n_breed: Optional[int] = 30
+    n_mutate: Optional[int] = 30
+    n_gen: Optional[int] = 16
+    n_compound: Optional[int] = 5
+
+    def __post_init__(self) -> None:
+        for name in ("n_pop", "n_breed", "n_mutate", "n_gen", "n_compound"):
+            val = getattr(self, name)
+            if val is None:
+                continue
+            if not isinstance(val, int) or isinstance(val, bool):
+                raise ValueError(f"{name} must be an integer, got {val!r}")
+            if val < 0:
+                raise ValueError(f"{name} must be >= 0, got {val}")
