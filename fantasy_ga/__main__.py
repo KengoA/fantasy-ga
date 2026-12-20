@@ -28,6 +28,12 @@ def main():
     parser.add_argument("--n_breed", help="Number of children lineups to generate")
     parser.add_argument("--n_mutate", help="Number of mutations for lineups")
     parser.add_argument("--n_compound", help="Number of compound evolution cycles")
+    parser.add_argument(
+        "--backend",
+        default="auto",
+        choices=["auto", "rust", "numpy"],
+        help="Compute backend (auto, rust, or numpy)",
+    )
 
     args = parser.parse_args()
 
@@ -55,7 +61,7 @@ def main():
         n_compound=int(args.n_compound),
     )
 
-    model = LineupGenerator(cc, mc)
+    model = LineupGenerator(cc, mc, backend=args.backend)
     model.read_csv(args.data_path)
     model.fit()
     model.export_csv(args.export_path, top_n=int(args.top_n_lineups))

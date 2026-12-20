@@ -20,19 +20,27 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 keywords = ["genetic-algorithm","fantasy-sports", "fantasy-basketball", "fantasy-football", "fantasy-baseball", "fantasy-hockey"]
-dependencies = [
-    "numpy>=1.24.2",
-]
+dependencies = []
 requires-python = ">=3.11"
 
+[project.optional-dependencies]
+numpy = ["numpy>=1.24.2"]
+rust = ["fantasy-ga-rs"]
+
 [dependency-groups]
-dev = ["pytest", "pytest-cov", "ruff"]
+dev = ["maturin", "numpy>=1.24.2", "pytest", "pytest-cov", "ruff"]
 
 [project.urls]
 Homepage = "https://github.com/KengoA/fantasy-ga"
 
 [project.scripts]
 fantasy-ga = "fantasy_ga.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["fantasy_ga*"]
+
+[tool.uv.sources]
+fantasy-ga-rs = { path = "rust", editable = true }
 
 [tool.ruff]
 target-version = "py311"
