@@ -75,6 +75,8 @@ class NumPyBackend:
     def breed(
         self, lineups: np.ndarray, scores: np.ndarray, n_breed: int
     ) -> np.ndarray:
+        if len(scores) == 0:
+            return lineups
         n_elites = min(len(scores), max(2, n_breed // 4))
         elite_idx = (-scores).argsort()[:n_elites]
         elites = lineups.take(elite_idx, 0)

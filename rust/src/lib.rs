@@ -122,6 +122,9 @@ impl RustBackend {
 
     fn breed_rows(&mut self, rows: &[usize], scores: &[f64], n_breed: usize) -> Vec<usize> {
         let n = scores.len();
+        if n == 0 {
+            return vec![];
+        }
         let n_elites = n.min((n_breed / 4).max(2));
         let mut order: Vec<usize> = (0..n).collect();
         order.select_nth_unstable_by(n_elites - 1, |&a, &b| {

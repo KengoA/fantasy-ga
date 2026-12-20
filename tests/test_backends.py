@@ -117,6 +117,7 @@ def test_numpy_backend_end_to_end():
     )
     assert len(nb.create_random_lineups(0)) == 0
     assert len(nb.calc_scores(np.empty((0, 8), dtype=int))) == 0
+    assert len(nb.breed(np.empty((0, 8), dtype=int), np.empty(0), 5)) == 0
     sample = nb.create_random_lineups(10)
     assert len(nb.mutate(sample, 0)) == 10
     assert len(nb.mutate(sample, 2)) == 12
