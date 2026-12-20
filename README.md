@@ -141,12 +141,12 @@ See [scripts/README.md](scripts/README.md) for full details.
 
 ### Benchmarks
 
-Measured on `0.7.0` (Apple Silicon, macOS, CPython 3.14.0) with `examples/DraftKings/NBA/DKSalariesExample.csv` (warmed up):
+Measured on `0.7.0+` (Apple Silicon, macOS, CPython 3.14.0) with `examples/DraftKings/NBA/DKSalariesExample.csv` (warmed up):
 
 | Workload | `numpy` | `rust` | Speedup |
 |---|---:|---:|---:|
-| Standard (`n_pop=2000, n_gen=32, n_compound=10`) | 0.3609s | 0.0069s | ~52x |
-| Heavy (`n_pop=5000, n_gen=64, n_compound=15`) | 2.0053s | 0.0329s | ~61x |
+| Standard (`n_pop=2000, n_gen=32, n_compound=10`) | 0.0802s | 0.0068s | ~12x |
+| Heavy (`n_pop=5000, n_gen=64, n_compound=15`) | 0.2751s | 0.0328s | ~8.4x |
 
 ---
 
