@@ -47,7 +47,14 @@ POSITIONS = {
         League.MLB: ["P", "P", "C", "1B", "2B", "3B", "SS", "OF", "OF", "OF"],
         League.NFL: ["QB", "RB", "RB", "WR", "WR", "WR", "TE", "FLEX", "DST"],
         League.NHL: ["C", "C", "W", "W", "W", "D", "D", "G", "UTIL"],
-    }
+    },
+    # https://www.fanduel.com/rules
+    Site.FD: {
+        League.NBA: ["PG", "PG", "SG", "SG", "SF", "SF", "PF", "PF", "C"],
+        League.NFL: ["QB", "RB", "RB", "WR", "WR", "WR", "TE", "FLEX", "D"],
+        League.MLB: ["P", "C/1B", "2B", "3B", "SS", "OF", "OF", "OF", "UTIL"],
+        League.NHL: ["C", "C", "W", "W", "D", "D", "UTIL", "UTIL", "G"],
+    },
 }
 
 SALARY_CAPS = {
@@ -57,7 +64,13 @@ SALARY_CAPS = {
         League.MLB: 50000,
         League.NFL: 50000,
         League.NHL: 50000,
-    }
+    },
+    Site.FD: {
+        League.NBA: 60000,
+        League.MLB: 35000,
+        League.NFL: 60000,
+        League.NHL: 55000,
+    },
 }
 
 
@@ -67,7 +80,7 @@ class ContestConfig:
     Config for a contest, specifying the site and league.
 
     Attributes:
-        site (Site): The site where the contest is hosted. Currently only DraftKings is supported.
+        site (Site): The site where the contest is hosted (DraftKings or FanDuel).
         league (League): The sports league associated with the contest.
     """
 

@@ -10,6 +10,7 @@ from fantasy_ga.configs import (
     POSITIONS,
     SALARY_CAPS,
     ContestConfig,
+    League,
     ModelConfig,
     Site,
 )
@@ -34,6 +35,7 @@ class LineupGenerator:
         self._salary_cap: int = SALARY_CAPS[self._cc.site][self._cc.league]
         self.id_to_name: dict = {}
         self.id_to_salary: dict = {}
+        self._internal_to_external_id: dict[int, str] = {}
         self.m: np.ndarray = None
         self.lineups: np.ndarray = []
         self.scores: np.ndarray = []
@@ -54,12 +56,23 @@ class LineupGenerator:
         res = [0] * len(self._positions)
         for pos in s.split("/"):
             for i in range(len(self._positions)):
-                if pos == self._positions[i]:
+                if pos in self._positions[i].split("/"):
                     res[i] = 1
                     # break if no duplicate positions allowed in the lineup
                     if len(self._positions) == len(set(self._positions)):
                         break
         return res
+
+    def _expand_fd_positions(self, pos_str: str) -> str:
+        """Add FLEX/UTIL eligibility when FanDuel CSV omits Roster Position."""
+        positions = set(pos_str.split("/"))
+        if self._cc.league == League.NFL and positions & {"RB", "WR", "TE"}:
+            return f"{pos_str}/FLEX"
+        if self._cc.league == League.MLB and not positions <= {"P"}:
+            return f"{pos_str}/UTIL"
+        if self._cc.league == League.NHL and not positions <= {"G"}:
+            return f"{pos_str}/UTIL"
+        return pos_str
 
     def read_csv(self, filepath: str):
         """
@@ -68,24 +81,37 @@ class LineupGenerator:
 
         Args:
             filepath (str): Path to the CSV file
-
-        Raises:
-            NotImplementedError: Raised for FanDuel format for now.
         """
         with open(filepath) as f:
-            reader = csv.reader(f)
-            _ = next(reader)
+            reader = csv.DictReader(f)
             players = []
             if self._cc.site == Site.DK:
                 for row in reader:
-                    self.id_to_name[int(row[3])] = row[2]
-                    self.id_to_salary[int(row[3])] = int(row[5])
+                    player_id = int(row["ID"])
+                    salary = int(row["Salary"])
+                    self.id_to_name[player_id] = row["Name"]
+                    self.id_to_salary[player_id] = salary
                     players.append(
-                        [int(row[3]), int(row[5]), float(row[-1])]
-                        + self.encode_position(row[4])
+                        [player_id, salary, float(row["AvgPointsPerGame"])]
+                        + self.encode_position(row["Roster Position"])
                     )
             elif self._cc.site == Site.FD:
-                raise NotImplementedError
+                for idx, row in enumerate(reader):
+                    salary = int(row["Salary"])
+                    fpts = float(row["FPPG"] or 0.0)
+                    name = (
+                        row.get("Nickname")
+                        or f"{row.get('First Name', '')} {row.get('Last Name', '')}".strip()
+                    )
+                    pos_str = row.get("Roster Position") or self._expand_fd_positions(
+                        row["Position"]
+                    )
+                    self._internal_to_external_id[idx] = row["Id"]
+                    self.id_to_name[idx] = name
+                    self.id_to_salary[idx] = salary
+                    players.append([idx, salary, fpts] + self.encode_position(pos_str))
+            else:
+                raise ValueError(f"Unsupported site: {self._cc.site}")
         self.m = np.array(players)
 
     def set_matrix(self, m: np.array):
@@ -112,7 +138,12 @@ class LineupGenerator:
             w = csv.writer(f)
             w.writerow(self._positions)
             for lineup in lineups:
-                w.writerow([_id for _id in lineup.astype(int)])
+                w.writerow(
+                    [
+                        self._internal_to_external_id.get(_id, _id)
+                        for _id in lineup.astype(int)
+                    ]
+                )
 
     def get_top_n_lineups(self, n: int) -> np.ndarray:
         """

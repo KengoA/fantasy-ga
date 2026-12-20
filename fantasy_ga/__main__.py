@@ -14,8 +14,14 @@ def main():
         "--export_path",
         help="File path to export the top lineups",
     )
-    parser.add_argument("--site", help="Site name. Currently supports DraftKings/DK")
-    parser.add_argument("--league", help="League name. Currently supports NBA")
+    parser.add_argument(
+        "--site",
+        help="Site name. Supports DraftKings/DK and FanDuel/FD",
+    )
+    parser.add_argument(
+        "--league",
+        help="League name. Supports NBA, NFL, MLB, NHL",
+    )
     parser.add_argument("--top_n_lineups", help="top N lineups to display")
     parser.add_argument("--n_pop", help="Number of initial population to sample from")
     parser.add_argument("--n_gen", help="Number of generations to run evolution cycles")
@@ -25,9 +31,21 @@ def main():
 
     args = parser.parse_args()
 
+    site_map = {
+        "dk": Site.DK,
+        "draftkings": Site.DK,
+        "fd": Site.FD,
+        "fanduel": Site.FD,
+    }
+    league_map = {
+        "nba": League.NBA,
+        "nfl": League.NFL,
+        "mlb": League.MLB,
+        "nhl": League.NHL,
+    }
     cc = ContestConfig(
-        Site.DK if args.site.lower() in ["dk", "draftkings"] else Site.UNKNOWN,
-        League.NBA if args.league.lower() == "nba" else League.UNKNOWN,
+        site_map.get(args.site.lower(), Site.UNKNOWN),
+        league_map.get(args.league.lower(), League.UNKNOWN),
     )
     mc = ModelConfig(
         n_pop=int(args.n_pop),
