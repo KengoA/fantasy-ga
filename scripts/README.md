@@ -30,3 +30,16 @@ Measured on Apple Silicon (macOS, CPython 3.14.0) using `examples/DraftKings/NBA
 |---|---:|---:|---:|---:|
 | `numpy` | 1.2919s | 1.2893s | 1.2948s | 1.0x |
 | `rust` | 0.0234s | 0.0227s | 0.0239s | ~55x |
+
+### Synthetic 500-player pool (`n_pop=10000, n_gen=100, n_breed=300, n_mutate=300, n_compound=20`, 3 runs)
+
+| Backend | Avg | Min | Max | Best FPTS | Speedup vs NumPy |
+|---|---:|---:|---:|---:|---:|
+| `numpy` | 6.3471s | 6.3229s | 6.3885s | 326.08 | 1.0x |
+| `rust` | 0.0953s | 0.0943s | 0.0959s | 326.21 | ~67x |
+
+### Convergence Over Time
+
+Measured across 15 compound rounds (`n_pop=5000, n_gen=60, n_breed=200, n_mutate=200`) on the synthetic 500-player NBA pool (`rust`: `0.0669s`, `326.46` FPTS vs. `numpy`: `1.9944s`, `325.66` FPTS):
+
+![FPTS Convergence Plot](convergence.png)
