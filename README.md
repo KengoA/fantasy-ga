@@ -62,7 +62,7 @@ print(
 )
 ```
 ### Using a custom player matrix (`set_matrix`)
-Alternatively, you can pass a 2D Python list (or `numpy.ndarray`) where the first 3 columns correspond to player ID, salary, fantasy points (FPTS), followed by position indicators. For instance, the columns correspond to `id,salary,fpts,PG,SG,SF,PF,C,G,F,UTIL` for DraftKings Fantasy Basketball.
+Alternatively, you can pass a 2D Python list where the first 3 columns correspond to player ID, salary, fantasy points (FPTS), followed by position indicators. For instance, the columns correspond to `id,salary,fpts,PG,SG,SF,PF,C,G,F,UTIL` for DraftKings Fantasy Basketball.
 
 If you would like to use a custom matrix instead of CSV files, pass it to `set_matrix()`:
 
