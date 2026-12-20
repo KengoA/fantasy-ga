@@ -114,3 +114,15 @@ def test_fanduel_nfl_flex_and_mlb_c1b():
     c_vec = mlb_model.encode_position(mlb_model._expand_fd_positions("C"))
     # C can fill C/1B (idx 1) and UTIL (idx 8)
     assert c_vec == [0, 1, 0, 0, 0, 0, 0, 0, 1]
+
+    nhl_model = LineupGenerator(
+        ContestConfig(site=Site.FD, league=League.NHL), ModelConfig()
+    )
+    c_nhl_vec = nhl_model.encode_position(nhl_model._expand_fd_positions("C"))
+    # C can fill C (idx 0, 1) and UTIL (idx 6, 7)
+    assert c_nhl_vec == [1, 1, 0, 0, 0, 0, 1, 1, 0]
+
+    nba_model = LineupGenerator(
+        ContestConfig(site=Site.FD, league=League.NBA), ModelConfig()
+    )
+    assert nba_model._expand_fd_positions("PG") == "PG"

@@ -6,4 +6,4 @@ format:
 	uv run ruff format .
 
 test:
-	uv run pytest tests/
+	uv run pytest --cov=fantasy_ga --cov-report=term-missing --cov-fail-under=100 tests/

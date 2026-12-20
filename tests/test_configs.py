@@ -52,6 +52,11 @@ def test_model_config_negative_values():
         ModelConfig(n_pop=-1, n_breed=-1, n_mutate=-1, n_gen=-1, n_compound=-1)
 
 
+def test_model_config_none_values():
+    config = ModelConfig(n_pop=None)
+    assert config.n_pop is None
+
+
 def test_model_config_non_integer_values():
     with pytest.raises(ValueError):
         ModelConfig(
