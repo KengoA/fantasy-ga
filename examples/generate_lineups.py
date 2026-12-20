@@ -2,7 +2,7 @@ from fantasy_ga import LineupGenerator
 from fantasy_ga.configs import ContestConfig, League, ModelConfig, Site
 
 if __name__ == "__main__":
-    data_path = "examples/DraftKings/NBA/DKSalaries.csv"
+    data_path = "examples/DraftKings/NBA/DKSalariesExample.csv"
     export_path = "examples/DraftKings/NBA/lineups.csv"
 
     cc = ContestConfig(Site.DK, League.NBA)
@@ -18,7 +18,7 @@ if __name__ == "__main__":
     model.read_csv(data_path)
     model.fit()
     model.export_csv(export_path, top_n=3)
-    print(f"Top 3 linesups exported into {export_path}")
+    print(f"Top 3 lineups exported into {export_path}")
 
     lineups, scores = model.get_top_n_lineups(1)
     print(

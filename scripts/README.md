@@ -15,7 +15,7 @@ uv run python scripts/benchmark.py --backend rust
 
 ## Results
 
-Measured on Apple Silicon (macOS, CPython 3.14.0) using `examples/DraftKings/NBA/DKSalaries.csv`:
+Measured on Apple Silicon (macOS, CPython 3.14.0) using `examples/DraftKings/NBA/DKSalariesExample.csv`:
 
 ### Standard workload (`n_pop=2000, n_gen=32, n_breed=100, n_mutate=100, n_compound=10`, 5 runs)
 

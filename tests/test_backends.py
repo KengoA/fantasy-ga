@@ -66,7 +66,7 @@ def test_rust_backend_end_to_end():
         ModelConfig(n_pop=50, n_gen=5, n_breed=10, n_mutate=5, n_compound=2),
     )
     assert isinstance(model._backend, fantasy_ga_rs.RustBackend)
-    model.read_csv("examples/DraftKings/NBA/DKSalaries.csv")
+    model.read_csv("examples/DraftKings/NBA/DKSalariesExample.csv")
     model.lineups = model.create_random_lineups()
     model.calc_scores()
     model.evolve()
@@ -86,7 +86,7 @@ def test_rust_backend_without_numpy(monkeypatch, tmp_path):
         ModelConfig(n_pop=50, n_gen=5, n_breed=10, n_mutate=5, n_compound=2),
         backend="rust",
     )
-    model.read_csv("examples/DraftKings/NBA/DKSalaries.csv")
+    model.read_csv("examples/DraftKings/NBA/DKSalariesExample.csv")
     model.fit()
     export_path = tmp_path / "out.csv"
     model.export_csv(str(export_path), top_n=1)
@@ -104,7 +104,7 @@ def test_numpy_backend_end_to_end():
         ModelConfig(n_pop=50, n_gen=5, n_breed=10, n_mutate=5, n_compound=2),
         backend="numpy",
     )
-    model.read_csv("examples/DraftKings/NBA/DKSalaries.csv")
+    model.read_csv("examples/DraftKings/NBA/DKSalariesExample.csv")
     model.fit()
     lineups, scores = model.get_top_n_lineups(1)
     assert len(lineups) == 1

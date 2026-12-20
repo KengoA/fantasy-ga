@@ -70,7 +70,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark fantasy-ga LineupGenerator")
     parser.add_argument(
         "--data-path",
-        default="examples/DraftKings/NBA/DKSalaries.csv",
+        default="examples/DraftKings/NBA/DKSalariesExample.csv",
         help="Path to player pool CSV",
     )
     parser.add_argument("--runs", type=int, default=5, help="Number of timed runs")

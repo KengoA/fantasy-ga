@@ -28,7 +28,7 @@ pip install "fantasy-ga[numpy]"
 from fantasy_ga import LineupGenerator
 from fantasy_ga.configs import Site, League, ModelConfig, ContestConfig
 
-data_path = "examples/DraftKings/NBA/DKSalaries.csv"
+data_path = "examples/DraftKings/NBA/DKSalariesExample.csv"
 export_path = "examples/DraftKings/NBA/export.csv"
 
 cc = ContestConfig(Site.DK, League.NBA)
@@ -96,11 +96,11 @@ model.fit()
 
 As a Python module
 ```
-$ python -m fantasy_ga --data_path=examples/DraftKings/NBA/DKSalaries.csv --export_path=examples/DraftKings/NBA/lineups.csv --site=DraftKings --league=NBA --n_pop=100 --n_gen=5 --n_breed=100 --n_mutate=100 --n_compound=10 --top_n_lineups=3
+$ python -m fantasy_ga --data_path=examples/DraftKings/NBA/DKSalariesExample.csv --export_path=examples/DraftKings/NBA/lineups.csv --site=DraftKings --league=NBA --n_pop=100 --n_gen=5 --n_breed=100 --n_mutate=100 --n_compound=10 --top_n_lineups=3
 ```
 or a CLI command
 ```
-$ fantasy-ga --data_path=examples/DraftKings/NBA/DKSalaries.csv --export_path=examples/DraftKings/NBA/lineups.csv --site=DraftKings --league=NBA --n_pop=100 --n_gen=5 --n_breed=100 --n_mutate=100 --n_compound=10 --top_n_lineups=3
+$ fantasy-ga --data_path=examples/DraftKings/NBA/DKSalariesExample.csv --export_path=examples/DraftKings/NBA/lineups.csv --site=DraftKings --league=NBA --n_pop=100 --n_gen=5 --n_breed=100 --n_mutate=100 --n_compound=10 --top_n_lineups=3
 ```
 which generates
 ```

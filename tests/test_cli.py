@@ -10,7 +10,7 @@ def test_cli_main(monkeypatch, tmp_path, capsys):
         [
             "fantasy-ga",
             "--data_path",
-            "examples/DraftKings/NBA/DKSalaries.csv",
+            "examples/DraftKings/NBA/DKSalariesExample.csv",
             "--export_path",
             str(export_path),
             "--site",

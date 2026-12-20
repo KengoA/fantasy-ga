@@ -9,7 +9,7 @@ from fantasy_ga.lineup_generator import LineupGenerator
 
 @pytest.fixture
 def sample_data_path(tmpdir):
-    return "examples/DraftKings/NBA/DKSalaries.csv"
+    return "examples/DraftKings/NBA/DKSalariesExample.csv"
 
 
 @pytest.fixture
