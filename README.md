@@ -8,6 +8,7 @@
 |   | NBA | NFL  | MLB  | NHL  |
 |---|---|---|---|---|
 | DraftKings  |  ✅  | ✅  |  ✅  |  ✅  |
+| FanDuel     |  ✅  | ✅  |  ✅  |  ✅  |
 
 
 ## Installation
@@ -90,6 +91,8 @@ model.fit()
 `LineupGenerator` class has two core methods which return optimised lineups. `breed()` method chooses the best two lineups according to the sum of fantasy points with valid positions and swap players randomly (creating _children_ lineups). `mutate()` method randomly swaps players where applicable. `fit()` method wraps around those methods such that those operations are done for multiple generations with additional random lineups.
 
 ### CLI
+
+`--site` accepts `DraftKings` (`DK`) or `FanDuel` (`FD`), and `--league` accepts `NBA`, `NFL`, `MLB`, or `NHL`.
 
 As a Python module
 ```
