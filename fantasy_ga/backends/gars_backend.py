@@ -58,11 +58,11 @@ class GarsBackend:
     def create_random_lineups(self, n_pop: int) -> list[list[int]]:
         if n_pop <= 0 or self._expr is None or self._n_pos == 0:
             return []
-        from gars import GA, GAConfig
+        from gars import DiscreteConfig, DiscreteGA
 
-        self._session = GA(
+        self._session = DiscreteGA(
             self._slots,
-            GAConfig(n_pop=n_pop, unique=True, parallel_threshold=512),
+            DiscreteConfig(n_pop=n_pop, unique=True, parallel_threshold=512),
         ).session(fitness_expr=self._expr)
         return self._to_ids(self._session.population)
 
@@ -94,11 +94,11 @@ class GarsBackend:
     ) -> tuple[list[list[int]], list[float]]:
         if self._expr is None or self._n_pos == 0:
             return [], []
-        from gars import GA, GAConfig
+        from gars import DiscreteConfig, DiscreteGA
 
-        res = GA(
+        res = DiscreteGA(
             self._slots,
-            GAConfig(
+            DiscreteConfig(
                 n_pop=n_pop,
                 n_gen=n_gen,
                 n_breed=n_breed,
