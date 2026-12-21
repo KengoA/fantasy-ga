@@ -4,6 +4,6 @@ build-backend = "maturin"
 
 [project]
 name = "fantasy-ga-rs"
-version = "0.10.0"
+version = "0.10.1"
 description = "PyO3 Rust compute backend for fantasy-ga"
 requires-python = ">=3.11"
