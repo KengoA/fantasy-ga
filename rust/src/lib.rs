@@ -2,6 +2,9 @@ use std::collections::HashMap;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use rayon::prelude::*;
+
+const PAR_THRESHOLD: usize = 4096;
 
 #[pyclass]
 struct RustBackend {
@@ -71,21 +74,42 @@ impl RustBackend {
     }
 
     fn create_random_rows(&mut self, n_pop: usize) -> Vec<usize> {
-        let mut rows = Vec::with_capacity(n_pop * self.n_pos);
-        let mut lineup = vec![0usize; self.n_pos];
-        for _ in 0..n_pop {
+        let n_pos = self.n_pos;
+        let mut rows = vec![0usize; n_pop * n_pos];
+        if n_pop >= PAR_THRESHOLD {
+            let pos_candidates = &self.pos_candidates;
+            rows.par_chunks_exact_mut(n_pos)
+                .for_each_init(fastrand::Rng::new, |rng, slot| {
+                    loop {
+                        let mut valid = true;
+                        for (j, cands) in pos_candidates.iter().enumerate() {
+                            let picked = cands[rng.usize(..cands.len())];
+                            if slot[..j].contains(&picked) {
+                                valid = false;
+                                break;
+                            }
+                            slot[j] = picked;
+                        }
+                        if valid {
+                            break;
+                        }
+                    }
+                });
+            return rows;
+        }
+
+        for slot in rows.chunks_exact_mut(n_pos) {
             loop {
                 let mut valid = true;
                 for (j, cands) in self.pos_candidates.iter().enumerate() {
                     let picked = cands[self.rng.usize(..cands.len())];
-                    if lineup[..j].contains(&picked) {
+                    if slot[..j].contains(&picked) {
                         valid = false;
                         break;
                     }
-                    lineup[j] = picked;
+                    slot[j] = picked;
                 }
                 if valid {
-                    rows.extend_from_slice(&lineup);
                     break;
                 }
             }
@@ -98,6 +122,28 @@ impl RustBackend {
             return vec![];
         }
         let n = rows.len() / self.n_pos;
+        if n >= PAR_THRESHOLD {
+            return rows
+                .par_chunks_exact(self.n_pos)
+                .map(|chunk| {
+                    let mut sal = 0.0;
+                    let mut fpt = 0.0;
+                    for (i, &r) in chunk.iter().enumerate() {
+                        if chunk[..i].contains(&r) {
+                            return -1.0;
+                        }
+                        sal += self.salaries[r];
+                        fpt += self.fpts[r];
+                    }
+                    if sal <= self.salary_cap {
+                        fpt
+                    } else {
+                        -1.0
+                    }
+                })
+                .collect();
+        }
+
         let mut scores = Vec::with_capacity(n);
         for chunk in rows.chunks_exact(self.n_pos) {
             let mut sal = 0.0;

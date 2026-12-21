@@ -10,3 +10,4 @@ crate-type = ["cdylib"]
 [dependencies]
 fastrand = "2"
 pyo3 = { version = "0.29", features = ["extension-module", "abi3-py311"] }
+rayon = "1"
