@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from fantasy_ga.backends import EngineBackend, get_backend
+from fantasy_ga.backends.gars_backend import GarsBackend
 from fantasy_ga.backends.numpy_backend import NumPyBackend
 from fantasy_ga.configs import ContestConfig, League, ModelConfig, Site
 from fantasy_ga.lineup_generator import LineupGenerator
@@ -39,16 +40,22 @@ class DummyBackend:
 
 
 def test_get_backend_resolution(monkeypatch):
+    assert isinstance(get_backend("gars"), GarsBackend)
     assert isinstance(get_backend("numpy"), NumPyBackend)
 
     with pytest.raises(ValueError, match="Unknown backend"):
         get_backend("invalid")
 
-    # Simulate missing fantasy_ga_rs module
+    # Simulate missing fantasy_ga_rs and gars modules -> falls back to NumPyBackend
     monkeypatch.setitem(sys.modules, "fantasy_ga_rs", None)
+    assert isinstance(get_backend("auto"), GarsBackend)
+
+    monkeypatch.setitem(sys.modules, "gars", None)
     assert isinstance(get_backend("auto"), NumPyBackend)
     with pytest.raises(ImportError, match="fantasy-ga\\[rust\\]"):
         get_backend("rust")
+    with pytest.raises(ImportError, match="fantasy-ga\\[gars\\]"):
+        get_backend("gars")
 
     # Simulate installed fantasy_ga_rs module
     fake_rs = types.ModuleType("fantasy_ga_rs")
@@ -59,11 +66,44 @@ def test_get_backend_resolution(monkeypatch):
     assert isinstance(get_backend("auto"), DummyBackend)
 
 
+def test_gars_backend_end_to_end_and_without_numpy(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "numpy", None)
+
+    model = LineupGenerator(
+        ContestConfig(Site.DK, League.NBA),
+        ModelConfig(n_pop=50, n_gen=5, n_breed=10, n_mutate=5, n_compound=2),
+        backend="gars",
+    )
+    assert isinstance(model._backend, GarsBackend)
+    model.read_csv("examples/DraftKings/NBA/DKSalariesExample.csv")
+    model.lineups = model.create_random_lineups()
+    model.calc_scores()
+    model.evolve()
+    model.fit()
+    export_path = tmp_path / "gars_out.csv"
+    model.export_csv(str(export_path), top_n=1)
+    lineups, scores = model.get_top_n_lineups(1)
+    assert len(lineups) == 1
+    assert len(lineups[0]) == 8
+    assert scores[0] > 0
+    assert export_path.exists()
+
+    # Empty & edge cases
+    gb = GarsBackend()
+    gb.set_matrix([], 3, 50000)
+    assert gb.create_random_lineups(5) == []
+    assert gb.calc_scores([]) == []
+    assert gb.fit(10, 1, 2, 2, 1) == ([], [])
+    assert gb.breed([], [], 2) == []
+    assert gb.mutate([], 2) == []
+
+
 def test_rust_backend_end_to_end():
     fantasy_ga_rs = pytest.importorskip("fantasy_ga_rs")
     model = LineupGenerator(
         ContestConfig(Site.DK, League.NBA),
         ModelConfig(n_pop=50, n_gen=5, n_breed=10, n_mutate=5, n_compound=2),
+        backend="rust",
     )
     assert isinstance(model._backend, fantasy_ga_rs.RustBackend)
     model.read_csv("examples/DraftKings/NBA/DKSalariesExample.csv")

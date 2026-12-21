@@ -4,6 +4,7 @@ import argparse
 import cProfile
 import io
 import pstats
+import random
 import time
 
 from fantasy_ga import ContestConfig, League, LineupGenerator, ModelConfig, Site
@@ -66,6 +67,79 @@ def run_benchmark(
     )
 
 
+def _synthetic_nba_matrix(n_players: int = 500, seed: int = 42) -> list[list[float]]:
+    rng = random.Random(seed)
+    roles = ["PG", "SG", "SF", "PF", "C"]
+    rows: list[list[float]] = []
+    for pid in range(n_players):
+        pos = roles[pid % 5]
+        sal = rng.randint(35, 118) * 100
+        fpts = round(sal / 200.0 + rng.uniform(-5.0, 12.0), 2)
+        elig = [
+            int(pos == "PG"),
+            int(pos == "SG"),
+            int(pos == "SF"),
+            int(pos == "PF"),
+            int(pos == "C"),
+            int(pos in ("PG", "SG")),
+            int(pos in ("SF", "PF")),
+            1,
+        ]
+        rows.append([float(pid), float(sal), fpts, *elig])
+    return rows
+
+
+def run_convergence(
+    trials: int = 20, out_path: str = "scripts/convergence.png"
+) -> None:
+    import matplotlib.pyplot as plt
+
+    matrix = _synthetic_nba_matrix(500, seed=42)
+    cc = ContestConfig(Site.DK, League.NBA)
+    rounds = [1, 3, 5, 8, 10, 12, 15]
+    backends = ["numpy", "gars", "rust"]
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
+    for backend in backends:
+        avg_fpts, avg_ms = [], []
+        for nc in rounds:
+            mc = ModelConfig(
+                n_pop=5000, n_gen=60, n_breed=200, n_mutate=200, n_compound=nc
+            )
+            fpts_list, ms_list = [], []
+            for _ in range(trials):
+                m = LineupGenerator(cc, mc, backend=backend)
+                m.set_matrix(matrix)
+                t0 = time.perf_counter()
+                m.fit()
+                ms_list.append((time.perf_counter() - t0) * 1000)
+                fpts_list.append(float(m.get_top_n_lineups(1)[1][0]))
+            avg_fpts.append(sum(fpts_list) / len(fpts_list))
+            avg_ms.append(sum(ms_list) / len(ms_list))
+            print(
+                f"{backend:<6} n_compound={nc:<2}: "
+                f"fpts={avg_fpts[-1]:.2f}, time={avg_ms[-1]:.1f}ms"
+            )
+        ax1.plot(rounds, avg_fpts, marker="o", label=backend)
+        ax2.plot(avg_ms, avg_fpts, marker="o", label=backend)
+
+    ax1.set_title("FPTS vs Compound Rounds (500-player NBA)")
+    ax1.set_xlabel("n_compound")
+    ax1.set_ylabel("Avg Best FPTS")
+    ax1.grid(True, alpha=0.3)
+    ax1.legend()
+
+    ax2.set_title("FPTS vs Runtime (Pareto Frontier)")
+    ax2.set_xlabel("Avg Runtime (ms)")
+    ax2.set_ylabel("Avg Best FPTS")
+    ax2.grid(True, alpha=0.3)
+    ax2.legend()
+
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    print(f"Saved {out_path}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark fantasy-ga LineupGenerator")
     parser.add_argument(
@@ -82,7 +156,7 @@ def main() -> None:
     parser.add_argument(
         "--backend",
         default="auto",
-        choices=["auto", "rust", "numpy"],
+        choices=["auto", "gars", "rust", "numpy"],
         help="Compute backend",
     )
     parser.add_argument(
@@ -90,7 +164,21 @@ def main() -> None:
         action="store_true",
         help="Print cProfile top functions for the first run",
     )
+    parser.add_argument(
+        "--convergence",
+        action="store_true",
+        help="Generate convergence plot comparing numpy, gars, and rust",
+    )
+    parser.add_argument(
+        "--trials",
+        type=int,
+        default=20,
+        help="Trials per point when --convergence is set (default: 20)",
+    )
     args = parser.parse_args()
+    if args.convergence:
+        run_convergence(trials=args.trials)
+        return
     run_benchmark(
         data_path=args.data_path,
         runs=args.runs,

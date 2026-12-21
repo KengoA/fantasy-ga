@@ -8,6 +8,10 @@ def get_backend(backend: str | EngineBackend = "auto") -> EngineBackend:
     """Resolve a backend name or instance into an EngineBackend."""
     if isinstance(backend, EngineBackend):
         return backend
+    if backend == "gars":
+        from fantasy_ga.backends.gars_backend import GarsBackend
+
+        return GarsBackend()
     if backend == "numpy":
         from fantasy_ga.backends.numpy_backend import NumPyBackend
 
@@ -18,9 +22,14 @@ def get_backend(backend: str | EngineBackend = "auto") -> EngineBackend:
         try:
             return load_rust_backend()
         except ImportError:
-            from fantasy_ga.backends.numpy_backend import NumPyBackend
+            try:
+                from fantasy_ga.backends.gars_backend import GarsBackend
 
-            return NumPyBackend()
+                return GarsBackend()
+            except ImportError:
+                from fantasy_ga.backends.numpy_backend import NumPyBackend
+
+                return NumPyBackend()
     raise ValueError(f"Unknown backend: {backend!r}")
 
 

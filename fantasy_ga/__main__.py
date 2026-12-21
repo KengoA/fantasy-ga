@@ -116,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--backend",
         default="auto",
-        choices=["auto", "rust", "numpy"],
+        choices=["auto", "gars", "rust", "numpy"],
         help="Compute backend (default: auto)",
     )
     return parser

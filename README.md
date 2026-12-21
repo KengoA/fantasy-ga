@@ -2,7 +2,7 @@
 
 [![Downloads](https://static.pepy.tech/badge/fantasy-ga)](https://pepy.tech/project/fantasy-ga) [![Downloads](https://static.pepy.tech/badge/fantasy-ga/month)](https://pepy.tech/project/fantasy-ga)
 
-**fantasy-ga** is a Python library and CLI tool that uses a genetic algorithm to generate optimal daily fantasy sports (DFS) lineups, with interchangeable Rust (PyO3) and NumPy compute backends.
+**fantasy-ga** is a Python library and CLI tool that uses a genetic algorithm to generate optimal daily fantasy sports (DFS) lineups, with interchangeable Rust (`fantasy-ga-rs`), `gars`, and NumPy compute backends.
 
 | Platform | NBA | NFL | MLB | NHL |
 |---|:---:|:---:|:---:|:---:|
@@ -13,9 +13,11 @@
 
 ## Installation
 
-Install with the Rust backend (recommended) or the NumPy backend:
+Install with the `gars` backend (generic Rust solver, no NumPy required), the dedicated `rust` backend (`fantasy-ga-rs`), or the `numpy` backend:
 
 ```bash
+pip install "fantasy-ga[gars]"
+# or
 pip install "fantasy-ga[rust]"
 # or
 pip install "fantasy-ga[numpy]"
@@ -46,9 +48,7 @@ mc = ModelConfig(
     n_compound=5,  # compound rounds with fresh random populations
 )
 
-model = LineupGenerator(
-    cc, mc
-)  # defaults to backend="auto" (Rust if installed, else NumPy)
+model = LineupGenerator(cc, mc)  # defaults to backend="auto" (Rust -> gars -> NumPy)
 model.read_csv(data_path)
 model.fit()
 model.export_csv(export_path, top_n=3)
@@ -89,7 +89,7 @@ model.fit()
 
 ### CLI
 
-`--site` accepts `DraftKings` (`DK`) or `FanDuel` (`FD`), `--league` accepts `NBA`, `NFL`, `MLB`, or `NHL`, and `--backend` accepts `auto` (default), `rust`, or `numpy`. All GA parameters have sensible defaults and flags accept both `--kebab-case` and `--snake_case`.
+`--site` accepts `DraftKings` (`DK`) or `FanDuel` (`FD`), `--league` accepts `NBA`, `NFL`, `MLB`, or `NHL`, and `--backend` accepts `auto` (default), `gars`, `rust`, or `numpy`. All GA parameters have sensible defaults and flags accept both `--kebab-case` and `--snake_case`.
 
 Quickest run (using defaults):
 ```bash
@@ -132,7 +132,8 @@ Run `fantasy-ga --help` for all options or `fantasy-ga --version` to check the i
 
 `LineupGenerator` delegates all GA computation to an `EngineBackend` (`fantasy_ga.backends.EngineBackend`):
 
-- `"auto"` (default): Uses `RustBackend` (`fantasy-ga-rs`) if installed, otherwise falls back to `NumPyBackend`.
+- `"auto"` (default): Uses `RustBackend` (`fantasy-ga-rs`) if installed, then `GarsBackend` (`gars`), otherwise falls back to `NumPyBackend`.
+- `"gars"`: Requires `fantasy-ga[gars]`. Delegates the GA and Expression IR evaluation (`genes.sum_lookup`) to `gars` (`GA` + `GASession`), ~5.3x faster than NumPy with zero custom Rust code in `fantasy-ga`.
 - `"rust"`: Requires `fantasy-ga[rust]`. Runs the entire `fit()` loop in native Rust using `u64` position bitmasks and zero per-generation Python/FFI overhead.
 - `"numpy"`: Requires `fantasy-ga[numpy]`. Uses vectorized NumPy operations.
 - Custom: Pass any object implementing `EngineBackend` to `LineupGenerator(cc, mc, backend=...)`.

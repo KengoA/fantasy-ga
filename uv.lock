@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12'",
@@ -147,6 +147,9 @@ version = "0.9.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
+gars = [
+    { name = "gars" },
+]
 numpy = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -168,9 +171,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fantasy-ga-rs", marker = "extra == 'rust'", editable = "rust" },
+    { name = "gars", marker = "extra == 'gars'", specifier = ">=0.4.0" },
     { name = "numpy", marker = "extra == 'numpy'", specifier = ">=1.24.2" },
 ]
-provides-extras = ["numpy", "rust"]
+provides-extras = ["numpy", "rust", "gars"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -185,6 +189,17 @@ dev = [
 name = "fantasy-ga-rs"
 version = "0.9.0"
 source = { editable = "rust" }
+
+[[package]]
+name = "gars"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/14/cc77b05a4851a0ce3740add5a0cc5d37e92346aae5b3a677c4ce3d901905/gars-0.4.0.tar.gz", hash = "sha256:b3ac15420f43d1cb0e42187a620ddbaa730309cdb3a25eae14285a7a40e9c90b", size = 82291, upload-time = "2026-12-21T10:13:11.459Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5b/b7/c60ee5384e2eeaedb72e6636037af72e646c64959c24b1087c8bc739f626/gars-0.4.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:b961175cd74899497e44e8cb69e306d54f5b3c7d704e793df5f42807fc07d7a4", size = 336822, upload-time = "2026-12-21T10:13:07.983Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/12/206f4a1f4977aaa214302aabd90dd9180ad03f6b5e9b7a64936a8cc7109d/gars-0.4.0-cp311-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:7718dad2350a21e44fee4e11a0f85c752789879dcc74c89e347dadf3b10f30ac", size = 384179, upload-time = "2026-12-21T10:13:09.176Z" },
+    { url = "https://files.pythonhosted.org/packages/71/77/9cdc4fdf869f9576e13e08c534671bac426fe7418960ffa8e6c7b80a865a/gars-0.4.0-cp311-abi3-win_amd64.whl", hash = "sha256:53a3852b4cdc8456d2e16170a876fea944b1614c7091e7774896209dbcab852c", size = 222071, upload-time = "2026-12-21T10:13:10.315Z" },
+]
 
 [[package]]
 name = "iniconfig"

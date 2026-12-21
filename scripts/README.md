@@ -10,26 +10,29 @@ Compare backends explicitly:
 
 ```bash
 uv run python scripts/benchmark.py --backend numpy
+uv run python scripts/benchmark.py --backend gars
 uv run python scripts/benchmark.py --backend rust
 ```
 
 ## Results
 
-All benchmarks below were measured on `0.8.0+` (Apple Silicon, macOS, CPython 3.14.0) with a warmup run prior to timing:
+All benchmarks below were measured on Apple Silicon (macOS, CPython 3.14.0):
 
 ### Standard workload (`DKSalariesExample.csv`, `n_pop=2000, n_gen=32, n_breed=100, n_mutate=100, n_compound=10`, 5 runs)
 
 | Backend | Avg | Min | Max | Avg Best FPTS | Speedup vs NumPy |
 |---|---:|---:|---:|---:|---:|
-| `numpy` | 80.2 ms | 79.4 ms | 81.7 ms | 255.08 | 1.0x |
-| `rust` | 6.8 ms | 6.7 ms | 7.0 ms | 254.10 | ~11.8x |
+| `numpy` | 79.83 ms | 79.52 ms | 80.28 ms | 255.28 | 1.0x |
+| `gars` (`0.3.0`) | **15.05 ms** | 14.93 ms | 15.25 ms | 255.16 | ~5.3x |
+| `rust` | **6.33 ms** | 6.26 ms | 6.45 ms | 255.12 | ~12.6x |
 
 ### Heavy workload (`DKSalariesExample.csv`, `n_pop=5000, n_gen=64, n_breed=200, n_mutate=200, n_compound=15`, 3 runs)
 
 | Backend | Avg | Min | Max | Avg Best FPTS | Speedup vs NumPy |
 |---|---:|---:|---:|---:|---:|
-| `numpy` | 275.1 ms | 273.9 ms | 276.1 ms | 255.53 | 1.0x |
-| `rust` | 32.8 ms | 32.6 ms | 33.2 ms | 255.40 | ~8.4x |
+| `numpy` | 275.23 ms | 274.77 ms | 275.90 ms | 255.53 | 1.0x |
+| `gars` (`0.3.0`) | **73.58 ms** | 72.91 ms | 74.67 ms | 255.60 | ~3.7x |
+| `rust` | **30.05 ms** | 29.82 ms | 30.29 ms | 255.60 | ~9.2x |
 
 ### Synthetic 500-player pool (`n_pop=10000, n_gen=100, n_breed=300, n_mutate=300, n_compound=20`, 3 runs)
 
@@ -40,6 +43,10 @@ All benchmarks below were measured on `0.8.0+` (Apple Silicon, macOS, CPython 3.
 
 ### Convergence Over Time
 
-Measured across `n_compound = [1, 3, 5, 8, 10, 12, 15]` (`n_pop=5000, n_gen=60, n_breed=200, n_mutate=200`, averaged over 100 trials per point) on the synthetic 500-player NBA pool:
+Measured across `n_compound = [1, 3, 5, 8, 10, 12, 15]` (`n_pop=5000, n_gen=60, n_breed=200, n_mutate=200`, averaged over 20 trials per point) on a synthetic 500-player NBA pool:
+
+```bash
+uv run --with matplotlib python scripts/benchmark.py --convergence --trials 20
+```
 
 ![FPTS Convergence Plot](convergence.png)
