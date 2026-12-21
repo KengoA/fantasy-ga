@@ -19,6 +19,38 @@ struct RustBackend {
     id_to_row: HashMap<i64, usize>,
 }
 
+fn fill_unique_row(
+    rng: &mut fastrand::Rng,
+    pos_candidates: &[Vec<usize>],
+    slot: &mut [usize],
+) -> bool {
+    let mut avail = Vec::new();
+    for _ in 0..256 {
+        let mut ok = true;
+        for (j, cands) in pos_candidates.iter().enumerate() {
+            let mut picked = cands[rng.usize(..cands.len())];
+            if slot[..j].contains(&picked) {
+                avail.clear();
+                for &v in cands {
+                    if !slot[..j].contains(&v) {
+                        avail.push(v);
+                    }
+                }
+                if avail.is_empty() {
+                    ok = false;
+                    break;
+                }
+                picked = avail[rng.usize(..avail.len())];
+            }
+            slot[j] = picked;
+        }
+        if ok {
+            return true;
+        }
+    }
+    false
+}
+
 impl RustBackend {
     fn extract_2d_f64(obj: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<f64>>> {
         if let Ok(tolist) = obj.getattr("tolist") {
@@ -50,6 +82,17 @@ impl RustBackend {
         obj.extract::<Vec<f64>>()
     }
 
+    fn ensure_slots_nonempty(&self) -> PyResult<()> {
+        for (j, cands) in self.pos_candidates.iter().enumerate() {
+            if cands.is_empty() {
+                return Err(PyValueError::new_err(format!(
+                    "Position slot {j} has no eligible players"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     fn rows_to_ids(&self, rows: &[usize]) -> Vec<Vec<i64>> {
         if self.n_pos == 0 {
             return vec![];
@@ -61,7 +104,14 @@ impl RustBackend {
 
     fn ids_to_rows(&self, lineups: &[Vec<i64>]) -> PyResult<Vec<usize>> {
         let mut rows = Vec::with_capacity(lineups.len() * self.n_pos);
-        for lineup in lineups {
+        for (idx, lineup) in lineups.iter().enumerate() {
+            if lineup.len() != self.n_pos {
+                return Err(PyValueError::new_err(format!(
+                    "Lineup {idx} has length {}, expected {}",
+                    lineup.len(),
+                    self.n_pos
+                )));
+            }
             for &id in lineup {
                 let &row = self
                     .id_to_row
@@ -73,48 +123,32 @@ impl RustBackend {
         Ok(rows)
     }
 
-    fn create_random_rows(&mut self, n_pop: usize) -> Vec<usize> {
+    fn create_random_rows(&mut self, n_pop: usize) -> PyResult<Vec<usize>> {
+        if self.n_pos == 0 || n_pop == 0 {
+            return Ok(vec![]);
+        }
+        self.ensure_slots_nonempty()?;
         let n_pos = self.n_pos;
         let mut rows = vec![0usize; n_pop * n_pos];
-        if n_pop >= PAR_THRESHOLD {
+        let ok = if n_pop >= PAR_THRESHOLD {
             let pos_candidates = &self.pos_candidates;
             rows.par_chunks_exact_mut(n_pos)
-                .for_each_init(fastrand::Rng::new, |rng, slot| {
-                    loop {
-                        let mut valid = true;
-                        for (j, cands) in pos_candidates.iter().enumerate() {
-                            let picked = cands[rng.usize(..cands.len())];
-                            if slot[..j].contains(&picked) {
-                                valid = false;
-                                break;
-                            }
-                            slot[j] = picked;
-                        }
-                        if valid {
-                            break;
-                        }
-                    }
-                });
-            return rows;
+                .map_init(fastrand::Rng::new, |rng, slot| {
+                    fill_unique_row(rng, pos_candidates, slot)
+                })
+                .all(|x| x)
+        } else {
+            let pos_candidates = &self.pos_candidates;
+            let rng = &mut self.rng;
+            rows.chunks_exact_mut(n_pos)
+                .all(|slot| fill_unique_row(rng, pos_candidates, slot))
+        };
+        if !ok {
+            return Err(PyValueError::new_err(
+                "Cannot satisfy unique player constraint for the given player pool",
+            ));
         }
-
-        for slot in rows.chunks_exact_mut(n_pos) {
-            loop {
-                let mut valid = true;
-                for (j, cands) in self.pos_candidates.iter().enumerate() {
-                    let picked = cands[self.rng.usize(..cands.len())];
-                    if slot[..j].contains(&picked) {
-                        valid = false;
-                        break;
-                    }
-                    slot[j] = picked;
-                }
-                if valid {
-                    break;
-                }
-            }
-        }
-        rows
+        Ok(rows)
     }
 
     fn calc_scores_rows(&self, rows: &[usize]) -> Vec<f64> {
@@ -168,7 +202,7 @@ impl RustBackend {
 
     fn breed_rows(&mut self, rows: &[usize], scores: &[f64], n_breed: usize) -> Vec<usize> {
         let n = scores.len();
-        if n == 0 {
+        if n == 0 || self.n_pos == 0 {
             return vec![];
         }
         let n_elites = n.min((n_breed / 4).max(2));
@@ -197,10 +231,14 @@ impl RustBackend {
         out
     }
 
-    fn mutate_rows(&mut self, rows: &mut Vec<usize>, n_mutate: usize) {
+    fn mutate_rows(&mut self, rows: &mut Vec<usize>, n_mutate: usize) -> PyResult<()> {
+        if n_mutate == 0 || self.n_pos == 0 || rows.is_empty() {
+            return Ok(());
+        }
+        self.ensure_slots_nonempty()?;
         let n_lineups = rows.len() / self.n_pos;
-        if n_mutate == 0 || n_lineups == 0 {
-            return;
+        if n_lineups == 0 {
+            return Ok(());
         }
         let mut buf = vec![0usize; self.n_pos];
         for i in 0..n_mutate {
@@ -216,6 +254,7 @@ impl RustBackend {
             }
             rows.extend_from_slice(&buf);
         }
+        Ok(())
     }
 }
 
@@ -244,11 +283,28 @@ impl RustBackend {
     ) -> PyResult<()> {
         let matrix = Self::extract_2d_f64(m)?;
         if matrix.is_empty() {
+            self.n_pos = 0;
+            self.ids.clear();
+            self.salaries.clear();
+            self.fpts.clear();
+            self.pos_masks.clear();
+            self.pos_candidates.clear();
+            self.id_to_row.clear();
             return Err(PyValueError::new_err("Player matrix cannot be empty"));
         }
         let n_cols = matrix[0].len();
         if n_cols <= pos_start_idx {
-            return Err(PyValueError::new_err("Player matrix has no position columns"));
+            return Err(PyValueError::new_err(
+                "Player matrix has no position columns",
+            ));
+        }
+        for (r_idx, r) in matrix.iter().enumerate() {
+            if r.len() != n_cols {
+                return Err(PyValueError::new_err(format!(
+                    "Player matrix row {r_idx} has length {}, expected {n_cols}",
+                    r.len()
+                )));
+            }
         }
         self.n_pos = n_cols - pos_start_idx;
         if self.n_pos > 64 {
@@ -283,17 +339,17 @@ impl RustBackend {
         Ok(())
     }
 
-    fn create_random_lineups(&mut self, n_pop: usize) -> Vec<Vec<i64>> {
-        if n_pop == 0 {
-            return vec![];
+    fn create_random_lineups(&mut self, n_pop: usize) -> PyResult<Vec<Vec<i64>>> {
+        if n_pop == 0 || self.n_pos == 0 {
+            return Ok(vec![]);
         }
-        let rows = self.create_random_rows(n_pop);
-        self.rows_to_ids(&rows)
+        let rows = self.create_random_rows(n_pop)?;
+        Ok(self.rows_to_ids(&rows))
     }
 
     fn calc_scores(&self, lineups: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
         let id_matrix = Self::extract_2d_i64(lineups)?;
-        if id_matrix.is_empty() {
+        if id_matrix.is_empty() || self.n_pos == 0 {
             return Ok(vec![]);
         }
         let rows = self.ids_to_rows(&id_matrix)?;
@@ -308,22 +364,28 @@ impl RustBackend {
     ) -> PyResult<Vec<Vec<i64>>> {
         let id_matrix = Self::extract_2d_i64(lineups)?;
         let score_vec = Self::extract_1d_f64(scores)?;
+        if id_matrix.is_empty() || score_vec.is_empty() || self.n_pos == 0 {
+            return Ok(vec![]);
+        }
+        if score_vec.len() != id_matrix.len() {
+            return Err(PyValueError::new_err(format!(
+                "scores length ({}) must match lineups length ({})",
+                score_vec.len(),
+                id_matrix.len()
+            )));
+        }
         let rows = self.ids_to_rows(&id_matrix)?;
         let bred = self.breed_rows(&rows, &score_vec, n_breed);
         Ok(self.rows_to_ids(&bred))
     }
 
-    fn mutate(
-        &mut self,
-        lineups: &Bound<'_, PyAny>,
-        n_mutate: usize,
-    ) -> PyResult<Vec<Vec<i64>>> {
+    fn mutate(&mut self, lineups: &Bound<'_, PyAny>, n_mutate: usize) -> PyResult<Vec<Vec<i64>>> {
         let id_matrix = Self::extract_2d_i64(lineups)?;
-        if n_mutate == 0 || id_matrix.is_empty() {
+        if n_mutate == 0 || id_matrix.is_empty() || self.n_pos == 0 {
             return Ok(id_matrix);
         }
         let mut rows = self.ids_to_rows(&id_matrix)?;
-        self.mutate_rows(&mut rows, n_mutate);
+        self.mutate_rows(&mut rows, n_mutate)?;
         Ok(self.rows_to_ids(&rows))
     }
 
@@ -334,21 +396,26 @@ impl RustBackend {
         n_breed: usize,
         n_mutate: usize,
         n_compound: usize,
-    ) -> (Vec<Vec<i64>>, Vec<f64>) {
-        let mut rows = self.create_random_rows(n_pop);
-        for _ in 0..n_compound {
+    ) -> PyResult<(Vec<Vec<i64>>, Vec<f64>)> {
+        if n_pop == 0 || self.n_pos == 0 {
+            return Ok((vec![], vec![]));
+        }
+        let mut rows = self.create_random_rows(n_pop)?;
+        for r in 0..n_compound {
             let mut scores = self.calc_scores_rows(&rows);
             for _ in 0..n_gen {
                 rows = self.breed_rows(&rows, &scores, n_breed);
-                self.mutate_rows(&mut rows, n_mutate);
+                self.mutate_rows(&mut rows, n_mutate)?;
                 scores = self.calc_scores_rows(&rows);
             }
-            let extra = self.create_random_rows(n_pop);
-            rows.extend_from_slice(&extra);
+            if r + 1 < n_compound {
+                let extra = self.create_random_rows(n_pop)?;
+                rows.extend_from_slice(&extra);
+            }
         }
         let scores = self.calc_scores_rows(&rows);
         let ids = self.rows_to_ids(&rows);
-        (ids, scores)
+        Ok((ids, scores))
     }
 }
 

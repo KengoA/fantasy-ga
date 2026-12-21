@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fantasy-ga"
-version = "0.11.0"
+version = "0.11.1"
 description = "Genetic algorithm library to generate fantasy sports lineups"
 readme = "README.md"
 authors = [{ name = "Kengo Arao", email = "kengo@hey.com" }]
@@ -26,7 +26,7 @@ requires-python = ">=3.11"
 [project.optional-dependencies]
 numpy = ["numpy>=1.24.2"]
 rust = ["fantasy-ga-rs"]
-gars = ["gars>=0.10.0"]
+gars = ["gars>=0.10.2"]
 
 [dependency-groups]
 dev = ["maturin", "numpy>=1.24.2", "pytest", "pytest-cov", "ruff"]

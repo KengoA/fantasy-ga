@@ -22,9 +22,21 @@ class NumPyBackend:
     def set_matrix(
         self, m: list[list[float]] | np.ndarray, pos_start_idx: int, salary_cap: int
     ) -> None:
-        arr = np.asarray(m)
+        arr = np.asarray(m, dtype=float)
         self._pos_start_idx = pos_start_idx
         self._salary_cap = salary_cap
+        if arr.size == 0 or len(arr) == 0:
+            self._n_pos = 0
+            self._ids = np.empty(0, dtype=int)
+            self._salaries = np.empty(0, dtype=float)
+            self._fpts = np.empty(0, dtype=float)
+            self._pos_matrix = np.empty((0, 0), dtype=bool)
+            self._pos_candidates = []
+            self._sorted_order = np.empty(0, dtype=np.intp)
+            self._sorted_ids = np.empty(0, dtype=int)
+            return
+        if arr.ndim != 2 or arr.shape[1] <= pos_start_idx:
+            raise ValueError("Player matrix must be 2D with position columns")
         self._ids = arr[:, 0].astype(int)
         self._salaries = arr[:, 1]
         self._fpts = arr[:, 2]
@@ -36,14 +48,42 @@ class NumPyBackend:
         self._sorted_order = np.argsort(self._ids)
         self._sorted_ids = self._ids[self._sorted_order]
 
+    def _ensure_slots_nonempty(self) -> None:
+        for j, cands in enumerate(self._pos_candidates):
+            if len(cands) == 0:
+                raise ValueError(f"Position slot {j} has no eligible players")
+
     def _ids_to_rows(self, lineups: np.ndarray) -> np.ndarray:
-        return self._sorted_order[
-            np.searchsorted(self._sorted_ids, lineups.astype(int))
-        ]
+        target = np.asarray(lineups, dtype=int)
+        if target.ndim != 2 or target.shape[1] != self._n_pos:
+            raise ValueError(
+                f"Lineups must have shape (N, {self._n_pos}), got {target.shape}"
+            )
+        assert self._sorted_ids is not None and self._sorted_order is not None
+        raw_pos = np.searchsorted(self._sorted_ids, target)
+        clipped = np.clip(raw_pos, 0, len(self._sorted_ids) - 1)
+        if not np.array_equal(self._sorted_ids[clipped], target):
+            raise ValueError("Unknown player ID in lineups")
+        return self._sorted_order[clipped]
+
+    def _fill_unique_row_fallback(self, slot: np.ndarray) -> bool:
+        for _ in range(256):
+            ok = True
+            for j, cands in enumerate(self._pos_candidates):
+                picked = int(cands[self._rng.integers(0, len(cands))])
+                if picked in slot[:j]:
+                    avail = [int(v) for v in cands if int(v) not in slot[:j]]
+                    if not avail:
+                        ok = False
+                        break
+                    picked = avail[int(self._rng.integers(0, len(avail)))]
+                slot[j] = picked
+            if ok:
+                return True
+        return False
 
     def _create_random_rows(self, n_pop: int) -> np.ndarray:
-        if n_pop == 0:
-            return np.empty((0, self._n_pos), dtype=np.intp)
+        self._ensure_slots_nonempty()
 
         rows = np.empty((n_pop, self._n_pos), dtype=np.intp)
         for j, cands in enumerate(self._pos_candidates):
@@ -51,7 +91,9 @@ class NumPyBackend:
 
         sorted_r = np.sort(rows, axis=1)
         dup_idx = np.flatnonzero(np.any(sorted_r[:, 1:] == sorted_r[:, :-1], axis=1))
-        while len(dup_idx) > 0:
+        attempts = 0
+        while len(dup_idx) > 0 and attempts < 128:
+            attempts += 1
             n_dup = len(dup_idx)
             for j, cands in enumerate(self._pos_candidates):
                 rows[dup_idx, j] = cands[self._rng.integers(0, len(cands), size=n_dup)]
@@ -59,11 +101,16 @@ class NumPyBackend:
             still_dup = np.any(sorted_r[:, 1:] == sorted_r[:, :-1], axis=1)
             dup_idx = dup_idx[still_dup]
 
+        for r_idx in dup_idx:
+            if not self._fill_unique_row_fallback(rows[r_idx]):
+                raise ValueError(
+                    "Cannot satisfy unique player constraint for the given player pool"
+                )
+
         return rows
 
     def _calc_scores_rows(self, rows: np.ndarray) -> np.ndarray:
-        if len(rows) == 0:
-            return np.empty(0, dtype=float)
+        assert self._salaries is not None and self._fpts is not None
         salaries = self._salaries[rows].sum(axis=1)
         fpts = self._fpts[rows].sum(axis=1)
         sorted_r = np.sort(rows, axis=1)
@@ -74,8 +121,10 @@ class NumPyBackend:
     def _breed_rows(
         self, rows: np.ndarray, scores: np.ndarray, n_breed: int
     ) -> np.ndarray:
-        if len(scores) == 0:
-            return rows
+        if len(scores) != len(rows):
+            raise ValueError(
+                f"scores length ({len(scores)}) must match lineups length ({len(rows)})"
+            )
         n_elites = min(len(scores), max(2, n_breed // 4))
         elite_idx = np.argpartition(-scores, n_elites - 1)[:n_elites]
         elites = rows[elite_idx]
@@ -89,13 +138,13 @@ class NumPyBackend:
         return np.vstack([elites, new_rows])
 
     def _mutate_rows(self, rows: np.ndarray, n_mutate: int) -> np.ndarray:
-        if n_mutate == 0 or len(rows) == 0:
+        if n_mutate == 0 or len(rows) == 0 or self._n_pos == 0:
             return rows
+        self._ensure_slots_nonempty()
 
         mutate_idx = self._rng.integers(0, rows.shape[0], size=n_mutate)
         mutated = rows[mutate_idx].copy()
 
-        # First swap for all n_mutate lineups
         slots1 = self._rng.integers(0, self._n_pos, size=n_mutate)
         for j, cands in enumerate(self._pos_candidates):
             mask = slots1 == j
@@ -103,7 +152,6 @@ class NumPyBackend:
             if count:
                 mutated[mask, j] = cands[self._rng.integers(0, len(cands), size=count)]
 
-        # Second swap on odd indices (when n_pos >= 2)
         if self._n_pos >= 2 and n_mutate > 1:
             odd_idx = np.arange(1, n_mutate, 2)
             slots2 = self._rng.integers(0, self._n_pos, size=len(odd_idx))
@@ -117,18 +165,30 @@ class NumPyBackend:
         return np.vstack([rows, mutated])
 
     def create_random_lineups(self, n_pop: int) -> np.ndarray:
+        if n_pop <= 0 or self._n_pos == 0 or self._ids is None:
+            return np.empty((0, self._n_pos), dtype=int)
         return self._ids[self._create_random_rows(n_pop)]
 
     def calc_scores(self, lineups: np.ndarray) -> np.ndarray:
-        return self._calc_scores_rows(self._ids_to_rows(lineups))
+        arr = np.asarray(lineups)
+        if len(arr) == 0 or self._n_pos == 0:
+            return np.empty(0, dtype=float)
+        return self._calc_scores_rows(self._ids_to_rows(arr))
 
     def breed(
         self, lineups: np.ndarray, scores: np.ndarray, n_breed: int
     ) -> np.ndarray:
-        return self._ids[self._breed_rows(self._ids_to_rows(lineups), scores, n_breed)]
+        arr = np.asarray(lineups)
+        sc = np.asarray(scores, dtype=float)
+        if len(arr) == 0 or len(sc) == 0 or self._n_pos == 0 or self._ids is None:
+            return np.empty((0, self._n_pos), dtype=int)
+        return self._ids[self._breed_rows(self._ids_to_rows(arr), sc, n_breed)]
 
     def mutate(self, lineups: np.ndarray, n_mutate: int) -> np.ndarray:
-        return self._ids[self._mutate_rows(self._ids_to_rows(lineups), n_mutate)]
+        arr = np.asarray(lineups)
+        if len(arr) == 0 or self._n_pos == 0 or self._ids is None:
+            return np.empty((0, self._n_pos), dtype=int)
+        return self._ids[self._mutate_rows(self._ids_to_rows(arr), n_mutate)]
 
     def fit(
         self,
@@ -138,13 +198,16 @@ class NumPyBackend:
         n_mutate: int,
         n_compound: int,
     ) -> tuple[np.ndarray, np.ndarray]:
+        if n_pop <= 0 or self._n_pos == 0 or self._ids is None:
+            return np.empty((0, self._n_pos), dtype=int), np.empty(0, dtype=float)
         rows = self._create_random_rows(n_pop)
-        for _ in range(n_compound):
+        for r in range(n_compound):
             scores = self._calc_scores_rows(rows)
             for _ in range(n_gen):
                 rows = self._breed_rows(rows, scores, n_breed)
                 rows = self._mutate_rows(rows, n_mutate)
                 scores = self._calc_scores_rows(rows)
-            rows = np.vstack([rows, self._create_random_rows(n_pop)])
+            if r + 1 < n_compound:
+                rows = np.vstack([rows, self._create_random_rows(n_pop)])
         scores = self._calc_scores_rows(rows)
         return self._ids[rows], scores

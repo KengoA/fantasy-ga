@@ -19,6 +19,11 @@ jobs:
       - name: Set up Python
         run: uv python install 3.13
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
       - name: Install dependencies
         run: uv sync --locked --python 3.13
 
@@ -26,6 +31,8 @@ jobs:
         run: |
           uv run ruff check .
           uv run ruff format --check .
+          cargo fmt --manifest-path rust/Cargo.toml --check
+          cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 
   test:
     runs-on: ubuntu-latest
