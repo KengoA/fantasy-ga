@@ -133,16 +133,17 @@ class LineupGenerator:
         self.m = m
         self._sync_backend()
 
-    def export_csv(self, filepath: str, top_n: int = None):
+    def export_csv(self, filepath: str, top_n: int = None, min_diff: int = 1):
         """
         Export the lineups in a CSV format submittable in the contest.
 
         Args:
             filepath (str): Path to the output CSV file
             top_n (int, optional): Top N lineups to output. Defaults to None.
+            min_diff (int, optional): Minimum differing players between exported lineups. Defaults to 1.
         """
         n = top_n if top_n else min(500, len(self.lineups))
-        lineups, _ = self.get_top_n_lineups(n)
+        lineups, _ = self.get_top_n_lineups(n, min_diff=min_diff)
 
         with open(filepath, "w") as f:
             w = csv.writer(f)
@@ -155,28 +156,46 @@ class LineupGenerator:
                     ]
                 )
 
-    def get_top_n_lineups(self, n: int) -> tuple[Any, Any]:
+    def get_top_n_lineups(self, n: int, min_diff: int = 1) -> tuple[Any, Any]:
         """
         Get the top N lineups based on predicted Fantasy Point totals.
 
         Args:
             n (int): Number of lineups to return
+            min_diff (int, optional): Minimum differing players between returned lineups (0 allows duplicates). Defaults to 1.
 
         Returns:
             tuple: `(lineups, scores)` sorted by highest to lowest FPTS scores
         """
-        if hasattr(self.scores, "argsort") and hasattr(self.lineups, "take"):
-            top_n_scores = (-self.scores).argsort()[:n]
-            return (
-                self.lineups.take(top_n_scores.astype(int), 0),
-                self.scores.take(top_n_scores.astype(int), 0),
+        is_numpy = hasattr(self.scores, "argsort") and hasattr(self.lineups, "take")
+        if is_numpy:
+            sorted_idx = (-self.scores).argsort().astype(int)
+        else:
+            sorted_idx = sorted(
+                range(len(self.scores)), key=lambda i: self.scores[i], reverse=True
             )
-        top_idx = sorted(
-            range(len(self.scores)), key=lambda i: self.scores[i], reverse=True
-        )[:n]
+
+        if min_diff <= 0:
+            selected = sorted_idx[:n]
+        else:
+            selected = []
+            selected_sets: list[frozenset[int]] = []
+            for idx in sorted_idx:
+                player_set = frozenset(int(pid) for pid in self.lineups[idx])
+                if all(len(player_set - s) >= min_diff for s in selected_sets):
+                    selected.append(int(idx))
+                    selected_sets.append(player_set)
+                    if len(selected) == n:
+                        break
+
+        if is_numpy:
+            return (
+                self.lineups.take(selected, 0),
+                self.scores.take(selected, 0),
+            )
         return (
-            [self.lineups[i] for i in top_idx],
-            [self.scores[i] for i in top_idx],
+            [self.lineups[i] for i in selected],
+            [self.scores[i] for i in selected],
         )
 
     def calc_scores(self):

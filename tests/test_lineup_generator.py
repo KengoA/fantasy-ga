@@ -85,3 +85,49 @@ def test_lineup_generator_edge_cases(sample_data_path):
     bad_model._cc.site = Site.UNKNOWN
     with pytest.raises(ValueError, match="Unsupported site"):
         bad_model.read_csv(sample_data_path)
+
+
+def test_get_top_n_lineups_diversity():
+    cc = ContestConfig(site=Site.DK, league=League.NBA)
+    model = LineupGenerator(cc, ModelConfig())
+
+    # List-backed lineups: exact duplicate, slot permutation, 1-diff, 2-diff
+    model.lineups = [
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        [1, 2, 3, 4, 5, 6, 7, 8],  # exact duplicate
+        [2, 1, 3, 4, 5, 6, 7, 8],  # slot permutation of same 8 players
+        [1, 2, 3, 4, 5, 6, 7, 9],  # 1 differing player
+        [1, 2, 3, 4, 5, 6, 10, 11],  # 2 differing players
+    ]
+    model.scores = [100.0, 100.0, 99.0, 95.0, 90.0]
+
+    # min_diff=1 skips duplicate and slot permutation
+    l1, s1 = model.get_top_n_lineups(3, min_diff=1)
+    assert l1 == [
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        [1, 2, 3, 4, 5, 6, 7, 9],
+        [1, 2, 3, 4, 5, 6, 10, 11],
+    ]
+    assert s1 == [100.0, 95.0, 90.0]
+
+    # min_diff=2 skips 1-diff lineup too
+    l2, s2 = model.get_top_n_lineups(3, min_diff=2)
+    assert l2 == [
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        [1, 2, 3, 4, 5, 6, 10, 11],
+    ]
+    assert s2 == [100.0, 90.0]
+
+    # min_diff=0 preserves duplicates
+    l0, s0 = model.get_top_n_lineups(2, min_diff=0)
+    assert len(l0) == 2
+    assert s0 == [100.0, 100.0]
+
+    # NumPy-backed lineups with min_diff=0 and min_diff=1
+    model.lineups = np.array(model.lineups)
+    model.scores = np.array(model.scores)
+    ln1, sn1 = model.get_top_n_lineups(2, min_diff=1)
+    assert len(ln1) == 2
+    assert list(sn1) == [100.0, 95.0]
+    ln0, sn0 = model.get_top_n_lineups(2, min_diff=0)
+    assert list(sn0) == [100.0, 100.0]
