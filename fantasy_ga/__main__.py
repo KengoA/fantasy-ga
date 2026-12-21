@@ -66,6 +66,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Number of top lineups to export (default: 3)",
     )
     parser.add_argument(
+        "--min-diff",
+        "--min_diff",
+        dest="min_diff",
+        type=int,
+        default=1,
+        help="Minimum differing players between exported lineups (default: 1)",
+    )
+    parser.add_argument(
         "--n-pop",
         "--n_pop",
         dest="n_pop",
@@ -144,7 +152,9 @@ def main():
     model.fit()
 
     if args.export_path:
-        model.export_csv(args.export_path, top_n=args.top_n_lineups)
+        model.export_csv(
+            args.export_path, top_n=args.top_n_lineups, min_diff=args.min_diff
+        )
         print(f"Top {args.top_n_lineups} lineups exported into {args.export_path}")
 
     lineups, scores = model.get_top_n_lineups(1)
