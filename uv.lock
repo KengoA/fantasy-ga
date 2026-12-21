@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12'",
@@ -171,7 +171,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fantasy-ga-rs", marker = "extra == 'rust'", editable = "rust" },
-    { name = "gars", marker = "extra == 'gars'", specifier = ">=0.5.0" },
+    { name = "gars", marker = "extra == 'gars'", specifier = ">=0.10.0" },
     { name = "numpy", marker = "extra == 'numpy'", specifier = ">=1.24.2" },
 ]
 provides-extras = ["numpy", "rust", "gars"]
@@ -192,13 +192,13 @@ source = { editable = "rust" }
 
 [[package]]
 name = "gars"
-version = "0.5.0"
+version = "0.10.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c3/18/12360ccd3d4155deda0756a1c0054d7902434e8cd21f5a1f3d0cb9277974/gars-0.5.0.tar.gz", hash = "sha256:cbd02c89af892b1c9c751f9551483d277ff4b0022539d0e14f849c65a1b06198", size = 91968, upload-time = "2026-12-21T10:32:56.786Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f8/f0/311d1645bd8d924cb590ddbfb72d1e4618e201be1174689bcce85dc16634/gars-0.10.0.tar.gz", hash = "sha256:49788ea9b33972ee39a9baf4ea5326a0d7985e9df6ec6f0bb8f3fc120407f876", size = 140245, upload-time = "2026-12-21T16:17:51.22Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3d/f0/4a0da0004386af4cf093e2792c34fdf1f3507c8db64df48dddf99296fcb3/gars-0.5.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:1000961c88b13c375d5f9fbe24ebfe7135b74aeeb7b528f8039a2258aa9d8d5d", size = 414759, upload-time = "2026-12-21T10:32:53.091Z" },
-    { url = "https://files.pythonhosted.org/packages/0a/6a/f2650d5a311e7d3d0bb9e28e178a31409f2e96c4c6e4e1126ecdd30b68c0/gars-0.5.0-cp311-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:293dce85ddf05921087bfebc58e56e6c202378afdd1087aa6007a492ccd275d7", size = 470259, upload-time = "2026-12-21T10:32:54.225Z" },
-    { url = "https://files.pythonhosted.org/packages/0a/cf/4f3060087447c9b7df1bf87b509d12eaabf7de062a8f1b05927c778957a1/gars-0.5.0-cp311-abi3-win_amd64.whl", hash = "sha256:d86ed6a13f8357f1c40a8c5a7ab4244c0d5db0ad15b20d19f713d4dbac3ee18e", size = 309690, upload-time = "2026-12-21T10:32:55.576Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/18/ee118d4a4409f765ddecf72d76c8f26c8b5a06aabeaa71a280de08dd3966/gars-0.10.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:91a3b63ebb1071c536c6587bb1663c50088b85689e244e8e927fdf3229c0240b", size = 599676, upload-time = "2026-12-21T16:17:46.747Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/79/996d4c6e4dae76c4714ae5962ec98bf83d23a368656179419c73e6a68076/gars-0.10.0-cp311-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:1801e55b0f80b4b379a17b922d12b217c2ddec77e4ea8161e1f0902f5a8b13d4", size = 679782, upload-time = "2026-12-21T16:17:48.172Z" },
+    { url = "https://files.pythonhosted.org/packages/98/43/a763cc304449e17282fd5d04f016c2132e68729f210d6afd272924c7d397/gars-0.10.0-cp311-abi3-win_amd64.whl", hash = "sha256:3d7ad337cad65c52fcd866615c971886b8f9d081f504e56b241d3945bffc5b9d", size = 519866, upload-time = "2026-12-21T16:17:49.416Z" },
 ]
 
 [[package]]

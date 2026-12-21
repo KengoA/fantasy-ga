@@ -21,6 +21,7 @@ class GarsBackend:
         self._salary_cap: float = 0.0
         self._n_pos: int = 0
         self._ids: list[int] = []
+        self._id_to_row: dict[int, int] = {}
         self._salaries: list[float] = []
         self._fpts: list[float] = []
         self._slots: list[list[int]] = []
@@ -35,6 +36,7 @@ class GarsBackend:
         self._salary_cap = float(salary_cap)
         self._n_pos = (len(rows[0]) - pos_start_idx) if rows else 0
         self._ids = [int(r[0]) for r in rows]
+        self._id_to_row = {pid: idx for idx, pid in enumerate(self._ids)}
         self._salaries = [float(r[1]) for r in rows]
         self._fpts = [float(r[2]) for r in rows]
         self._slots = [
@@ -67,8 +69,26 @@ class GarsBackend:
         return self._to_ids(self._session.population)
 
     def calc_scores(self, lineups: Any) -> list[float]:
-        if self._session is None or len(lineups) == 0:
+        if len(lineups) == 0 or self._expr is None:
             return []
+        if self._session is None:
+            from gars import DiscreteConfig, DiscreteGA
+
+            self._session = DiscreteGA(
+                self._slots,
+                DiscreteConfig(
+                    n_pop=max(1, len(lineups)), unique=True, parallel_threshold=512
+                ),
+            ).session(fitness_expr=self._expr, init_pop=False)
+        rows_list = (
+            lineups.tolist()
+            if hasattr(lineups, "tolist")
+            else [list(r) for r in lineups]
+        )
+        self._session.population = [
+            [self._id_to_row.get(int(pid), int(pid)) for pid in row]
+            for row in rows_list
+        ]
         self._session.evaluate()
         return self._session.scores
 
