@@ -285,7 +285,9 @@ def test_adversarial_backends_edge_cases_and_gars_compatibility():
     # Tight 6-slot all-ones 6-player pool exercises NumPyBackend._fill_unique_row_fallback
     tight_pool = [[100 + i, 3000.0, 15.0, 1, 1, 1, 1, 1, 1] for i in range(6)]
     nb_tight = NumPyBackend()
+    nb_tight._rng = np.random.default_rng(0)
     nb_tight.set_matrix(tight_pool, 3, 50000)
+    assert nb_tight._fill_unique_row_fallback(np.zeros(6, dtype=np.intp))
     tight_lu = nb_tight.create_random_lineups(20)
     assert tight_lu.shape == (20, 6)
     assert all(len(set(row)) == 6 for row in tight_lu)
