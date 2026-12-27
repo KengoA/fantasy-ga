@@ -77,21 +77,31 @@ SALARY_CAPS = {
 @dataclass
 class ContestConfig:
     """
-    Config for a contest, specifying the site and league.
+    Config for a contest, specifying the site, league, and optional team rules.
 
     Attributes:
         site (Site): The site where the contest is hosted (DraftKings or FanDuel).
         league (League): The sports league associated with the contest.
+        max_players_per_team (int | None): Maximum players allowed from any single team.
+        min_teams (int | None): Minimum distinct teams required in a lineup.
     """
 
     site: Site = Site.DK
     league: League = League.NBA
+    max_players_per_team: int | None = None
+    min_teams: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.site, Site):
             raise ValueError(f"Invalid site: {self.site!r}")
         if not isinstance(self.league, League):
             raise ValueError(f"Invalid league: {self.league!r}")
+        for name in ("max_players_per_team", "min_teams"):
+            val = getattr(self, name)
+            if val is None:
+                continue
+            if not isinstance(val, int) or isinstance(val, bool) or val < 1:
+                raise ValueError(f"{name} must be an integer >= 1, got {val!r}")
 
 
 @dataclass

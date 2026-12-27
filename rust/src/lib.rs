@@ -17,6 +17,9 @@ struct RustBackend {
     pos_masks: Vec<u64>,
     pos_candidates: Vec<Vec<usize>>,
     id_to_row: HashMap<i64, usize>,
+    team_ids: Vec<u32>,
+    max_per_team: Option<usize>,
+    min_teams: Option<usize>,
 }
 
 fn fill_unique_row(
@@ -151,6 +154,32 @@ impl RustBackend {
         Ok(rows)
     }
 
+    fn check_teams(&self, chunk: &[usize]) -> bool {
+        if self.team_ids.is_empty() || (self.max_per_team.is_none() && self.min_teams.is_none()) {
+            return true;
+        }
+        let p = chunk.len();
+        let mut tbuf = [0u32; 64];
+        for (j, &r) in chunk.iter().enumerate() {
+            tbuf[j] = self.team_ids[r];
+        }
+        let ts = &mut tbuf[..p];
+        ts.sort_unstable();
+        if self
+            .min_teams
+            .is_some_and(|min_t| 1 + ts.windows(2).filter(|w| w[0] != w[1]).count() < min_t)
+        {
+            return false;
+        }
+        if self
+            .max_per_team
+            .is_some_and(|k| k < p && (0..p - k).any(|j| ts[j] == ts[j + k]))
+        {
+            return false;
+        }
+        true
+    }
+
     fn calc_scores_rows(&self, rows: &[usize]) -> Vec<f64> {
         if self.n_pos == 0 || rows.is_empty() {
             return vec![];
@@ -169,7 +198,7 @@ impl RustBackend {
                         sal += self.salaries[r];
                         fpt += self.fpts[r];
                     }
-                    if sal <= self.salary_cap {
+                    if sal <= self.salary_cap && self.check_teams(chunk) {
                         fpt
                     } else {
                         -1.0
@@ -191,7 +220,7 @@ impl RustBackend {
                 sal += self.salaries[r];
                 fpt += self.fpts[r];
             }
-            if unique && sal <= self.salary_cap {
+            if unique && sal <= self.salary_cap && self.check_teams(chunk) {
                 scores.push(fpt);
             } else {
                 scores.push(-1.0);
@@ -272,6 +301,9 @@ impl RustBackend {
             pos_masks: vec![],
             pos_candidates: vec![],
             id_to_row: HashMap::new(),
+            team_ids: vec![],
+            max_per_team: None,
+            min_teams: None,
         }
     }
 
@@ -282,6 +314,9 @@ impl RustBackend {
         salary_cap: f64,
     ) -> PyResult<()> {
         let matrix = Self::extract_2d_f64(m)?;
+        self.team_ids.clear();
+        self.max_per_team = None;
+        self.min_teams = None;
         if matrix.is_empty() {
             self.n_pos = 0;
             self.ids.clear();
@@ -336,6 +371,47 @@ impl RustBackend {
             }
             self.pos_masks.push(mask);
         }
+        Ok(())
+    }
+
+    #[pyo3(signature = (team_ids=None, max_players_per_team=None, min_teams=None))]
+    fn set_team_constraints(
+        &mut self,
+        team_ids: Option<Vec<i64>>,
+        max_players_per_team: Option<usize>,
+        min_teams: Option<usize>,
+    ) -> PyResult<()> {
+        let Some(raw) = team_ids else {
+            self.team_ids.clear();
+            self.max_per_team = None;
+            self.min_teams = None;
+            return Ok(());
+        };
+        if max_players_per_team.is_none() && min_teams.is_none() {
+            self.team_ids.clear();
+            self.max_per_team = None;
+            self.min_teams = None;
+            return Ok(());
+        }
+        if !self.ids.is_empty() && raw.len() != self.ids.len() {
+            return Err(PyValueError::new_err(format!(
+                "team_ids length ({}) must match player count ({})",
+                raw.len(),
+                self.ids.len()
+            )));
+        }
+        let mut conv = Vec::with_capacity(raw.len());
+        for t in raw {
+            if t < 0 {
+                return Err(PyValueError::new_err(
+                    "team_ids must be non-negative integers",
+                ));
+            }
+            conv.push(t as u32);
+        }
+        self.team_ids = conv;
+        self.max_per_team = max_players_per_team;
+        self.min_teams = min_teams;
         Ok(())
     }
 

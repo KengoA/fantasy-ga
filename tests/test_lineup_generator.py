@@ -131,3 +131,39 @@ def test_get_top_n_lineups_diversity():
     assert list(sn1) == [100.0, 95.0]
     ln0, sn0 = model.get_top_n_lineups(2, min_diff=0)
     assert list(sn0) == [100.0, 100.0]
+
+
+def test_lineup_generator_team_encoding_and_validation():
+    mat = np.loadtxt("tests/test_data.csv", delimiter=",", skiprows=1)
+    n_rows = len(mat)
+
+    # Mismatched teams length in set_matrix
+    m_base = LineupGenerator(ContestConfig(Site.DK, League.NBA), ModelConfig())
+    with pytest.raises(ValueError, match="teams length"):
+        m_base.set_matrix(mat, teams=["DEN"])
+
+    # Missing team data when team constraint is enabled
+    m_missing = LineupGenerator(
+        ContestConfig(Site.DK, League.NBA, max_players_per_team=3),
+        ModelConfig(n_pop=10, n_gen=2),
+        backend="gars",
+    )
+    with pytest.raises(ValueError, match="require player team data"):
+        m_missing.set_matrix(mat)
+
+    # Integer and empty-string team labels encode cleanly without grouping blanks together
+    mixed_teams: list[str | int] = [
+        "" if i < 2 else (100 + (i % 3)) for i in range(n_rows)
+    ]
+    m_enc = LineupGenerator(
+        ContestConfig(Site.DK, League.NBA, max_players_per_team=3, min_teams=3),
+        ModelConfig(n_pop=30, n_gen=4, n_breed=8, n_mutate=8, n_compound=2),
+        backend="gars",
+    )
+    m_enc.set_matrix(mat, teams=mixed_teams)
+    assert m_enc._team_ids is not None
+    assert m_enc._team_ids[0] != m_enc._team_ids[1]
+    m_enc.fit()
+    top_lu, top_sc = m_enc.get_top_n_lineups(1)
+    assert len(top_lu) == 1
+    assert top_sc[0] > 0

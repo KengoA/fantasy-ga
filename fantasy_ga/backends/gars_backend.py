@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -27,6 +28,9 @@ class GarsBackend:
         self._fpts: list[float] = []
         self._slots: list[list[int]] = []
         self._slot_sets: list[set[int]] = []
+        self._team_ids: list[int] | None = None
+        self._max_per_team: int | None = None
+        self._min_teams: int | None = None
         self._expr: Expr | None = None
         self._session: GASession | None = None
         self._session_cfg: tuple[int, int] = (0, 0)
@@ -67,9 +71,47 @@ class GarsBackend:
             if not s:
                 raise ValueError(f"Position slot {j} has no eligible players")
 
+    def _rebuild_expr(self) -> None:
+        self._session = None
+        self._session_cfg = (0, 0)
+        if self._n_pos == 0 or not self._salaries:
+            self._expr = None
+            return
+
+        from gars import genes, when
+
+        sal = genes.sum_lookup(self._salaries)
+        pts = genes.sum_lookup(self._fpts)
+        cond = sal <= self._salary_cap
+        sal_excess = (
+            when(sal > self._salary_cap).then(sal - self._salary_cap).otherwise(0.0)
+        )
+        penalty = -1.0 - sal_excess
+
+        if self._team_ids is not None:
+            if self._max_per_team is not None:
+                team_max = genes.group_count_max(self._team_ids)
+                cap_f = float(self._max_per_team)
+                cond = cond & (team_max <= cap_f)
+                penalty = penalty - when(team_max > cap_f).then(
+                    (team_max - cap_f) * 1000.0
+                ).otherwise(0.0)
+            if self._min_teams is not None:
+                n_teams = genes.count_distinct(self._team_ids)
+                min_f = float(self._min_teams)
+                cond = cond & (n_teams >= min_f)
+                penalty = penalty - when(n_teams < min_f).then(
+                    (min_f - n_teams) * 1000.0
+                ).otherwise(0.0)
+
+        self._expr = when(cond).then(pts).otherwise(penalty)
+
     def set_matrix(self, m: Any, pos_start_idx: int, salary_cap: int) -> None:
         rows = m.tolist() if hasattr(m, "tolist") else [list(r) for r in m]
         self._salary_cap = float(salary_cap)
+        self._team_ids = None
+        self._max_per_team = None
+        self._min_teams = None
         if not rows:
             self._n_pos = 0
             self._ids = []
@@ -78,8 +120,7 @@ class GarsBackend:
             self._fpts = []
             self._slots = []
             self._slot_sets = []
-            self._expr = None
-            self._session = None
+            self._rebuild_expr()
             return
 
         n_cols = len(rows[0])
@@ -101,16 +142,31 @@ class GarsBackend:
             for j in range(self._n_pos)
         ]
         self._slot_sets = [set(s) for s in self._slots]
-        self._session = None
-        self._session_cfg = (0, 0)
+        self._rebuild_expr()
 
-        from gars import genes, when
-
-        sal = genes.sum_lookup(self._salaries)
-        pts = genes.sum_lookup(self._fpts)
-        self._expr = (
-            when(sal <= self._salary_cap).then(pts).otherwise(self._salary_cap - sal)
-        )
+    def set_team_constraints(
+        self,
+        team_ids: Sequence[int] | None,
+        max_players_per_team: int | None = None,
+        min_teams: int | None = None,
+    ) -> None:
+        if team_ids is None or (max_players_per_team is None and min_teams is None):
+            self._team_ids = None
+            self._max_per_team = None
+            self._min_teams = None
+            self._rebuild_expr()
+            return
+        t_list = [int(t) for t in team_ids]
+        if self._ids and len(t_list) != len(self._ids):
+            raise ValueError(
+                f"team_ids length ({len(t_list)}) must match player count ({len(self._ids)})"
+            )
+        if any(t < 0 for t in t_list):
+            raise ValueError("team_ids must be non-negative integers")
+        self._team_ids = t_list
+        self._max_per_team = max_players_per_team
+        self._min_teams = min_teams
+        self._rebuild_expr()
 
     def _get_or_make_session(
         self, n_pop: int, n_breed: int = 100, n_mutate: int = 100
@@ -151,23 +207,15 @@ class GarsBackend:
         rows = self._ids_to_rows(lineups)
         valid_indices = [i for i, r in enumerate(rows) if self._is_domain_valid(r)]
         if len(valid_indices) == len(rows):
-            self._ensure_slots_nonempty()
-            sess = self._get_or_make_session(
-                len(rows),
-                n_breed=self._session_cfg[0] or 100,
-                n_mutate=self._session_cfg[1] or 100,
-            )
-            sess.population = rows
-            sess.evaluate()
-            return sess.scores
+            return self._expr.eval_batch(rows, parallel_threshold=512)
 
         out = [-1.0] * len(rows)
-        if valid_indices and all(self._slots):
+        if valid_indices:
             valid_rows = [rows[i] for i in valid_indices]
-            sess = self._get_or_make_session(len(valid_rows))
-            sess.population = valid_rows
-            sess.evaluate()
-            for idx, sc in zip(valid_indices, sess.scores):
+            for idx, sc in zip(
+                valid_indices,
+                self._expr.eval_batch(valid_rows, parallel_threshold=512),
+            ):
                 out[idx] = sc
         return out
 
@@ -199,7 +247,7 @@ class GarsBackend:
                 len(rows), n_breed=n_breed, n_mutate=self._session_cfg[1] or 100
             )
             sess.population = rows
-            sess.evaluate()
+            sess.tell(score_list)
             sess.breed()
             return self._to_ids(sess.population)
 
