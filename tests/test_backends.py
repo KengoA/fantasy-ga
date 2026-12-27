@@ -298,3 +298,98 @@ def test_adversarial_backends_edge_cases_and_gars_compatibility():
     assert len(lazy_g.scores) == 2
     lazy_g.mutate()
     assert len(lazy_g.lineups) == 4
+
+
+def test_gars_012_eval_batch_tell_and_team_constraints_parity():
+    from collections import Counter
+
+    # 1. GarsBackend.calc_scores uses Expr.eval_batch without clobbering active GASession,
+    #    and GarsBackend.breed injects caller-supplied scores via GASession.tell().
+    model = LineupGenerator(
+        ContestConfig(Site.DK, League.NBA),
+        ModelConfig(n_pop=20, n_gen=2, n_breed=4, n_mutate=4, n_compound=1),
+        backend="gars",
+    )
+    model.read_csv("examples/DraftKings/NBA/DKSalariesExample.csv")
+    gb = model._backend
+    assert isinstance(gb, GarsBackend)
+
+    pop = gb.create_random_lineups(12)
+    assert gb._session is not None
+    assert len(gb._session.population) == 12
+
+    # Scoring a 3-row subset leaves the 12-row GASession population untouched
+    sub_scores = gb.calc_scores(pop[:3])
+    assert len(sub_scores) == 3
+    assert len(gb._session.population) == 12
+
+    # Caller-supplied custom scores override raw FPTS during breed() via sess.tell()
+    # Give rows 0 and 1 huge synthetic scores so elitism/tournament picks them even if over cap
+    synthetic_scores = [1e6, 9e5] + [-1e6] * 10
+    bred = gb.breed(pop, synthetic_scores, n_breed=4)
+    # DiscreteGA keeps top elites at the start of the bred population
+    assert pop[0] in bred and pop[1] in bred
+
+    # 2. Custom backend without set_team_constraints raises NotImplementedError when team rules set
+    with pytest.raises(NotImplementedError, match="does not support team constraints"):
+        m_dummy = LineupGenerator(
+            ContestConfig(Site.DK, League.NBA, max_players_per_team=2),
+            ModelConfig(n_pop=2, n_gen=1),
+            backend=DummyBackend(),
+        )
+        m_dummy.set_matrix(np.zeros((8, 11)), teams=["A"] * 8)
+
+    # 3. Cross-backend parity on max_players_per_team and min_teams (gars, numpy, rust)
+    # Build an 8-slot pool of 16 cheap players across 4 teams (4 players on team 0..3)
+    pool = [[100 + i, 4000.0, 20.0 + i, 1, 1, 1, 1, 1, 1, 1, 1] for i in range(16)]
+    team_ids = [i // 4 for i in range(16)]  # 0,0,0,0, 1,1,1,1, 2,2,2,2, 3,3,3,3
+
+    # Lineup A: 4 from team 0 + 4 from team 1 -> max_per_team=4, distinct_teams=2
+    lu_two_teams = [100, 101, 102, 103, 104, 105, 106, 107]
+    # Lineup B: 2 from each of teams 0, 1, 2, 3 -> max_per_team=2, distinct_teams=4
+    lu_balanced = [100, 101, 104, 105, 108, 109, 112, 113]
+
+    for b_name in ("gars", "numpy", "rust"):
+        if b_name == "rust":
+            pytest.importorskip("fantasy_ga_rs")
+        b = get_backend(b_name)
+        b.set_matrix(pool, 3, 50000)
+
+        # Validation errors on set_team_constraints
+        with pytest.raises(ValueError, match="team_ids length"):
+            b.set_team_constraints([0, 1], max_players_per_team=2)
+        with pytest.raises(ValueError, match="non-negative"):
+            b.set_team_constraints([-1] + [0] * 15, max_players_per_team=2)
+
+        # Enforce max_players_per_team=2 -> lu_two_teams fails (< 0), lu_balanced passes (> 0)
+        b.set_team_constraints(team_ids, max_players_per_team=2, min_teams=None)
+        sc_max = list(b.calc_scores([lu_two_teams, lu_balanced]))
+        assert sc_max[0] < 0.0
+        assert sc_max[1] > 0.0
+
+        # Enforce min_teams=3 -> lu_two_teams fails (< 0), lu_balanced passes (> 0)
+        b.set_team_constraints(team_ids, max_players_per_team=None, min_teams=3)
+        sc_min = list(b.calc_scores([lu_two_teams, lu_balanced]))
+        assert sc_min[0] < 0.0
+        assert sc_min[1] > 0.0
+
+        # Clearing constraints restores positive score on lu_two_teams
+        b.set_team_constraints(None)
+        sc_cleared = list(b.calc_scores([lu_two_teams, lu_balanced]))
+        assert sc_cleared[0] > 0.0 and sc_cleared[1] > 0.0
+        b.set_team_constraints(team_ids, None, None)
+        assert list(b.calc_scores([lu_two_teams]))[0] > 0.0
+
+        # End-to-end LineupGenerator.fit() with DK NBA CSV respects max_players_per_team=2, min_teams=5
+        lg = LineupGenerator(
+            ContestConfig(Site.DK, League.NBA, max_players_per_team=2, min_teams=5),
+            ModelConfig(n_pop=120, n_gen=10, n_breed=20, n_mutate=20, n_compound=2),
+            backend=b_name,
+        )
+        lg.read_csv("examples/DraftKings/NBA/DKSalariesExample.csv")
+        lg.fit()
+        best_lus, best_scs = lg.get_top_n_lineups(1)
+        assert best_scs[0] > 0.0
+        chosen_teams = [lg.id_to_team[int(pid)] for pid in best_lus[0]]
+        assert max(Counter(chosen_teams).values()) <= 2
+        assert len(set(chosen_teams)) >= 5

@@ -3,6 +3,7 @@ LineupGenerator to read csv files, optimize the player lineup, and return the li
 """
 
 import csv
+from collections.abc import Sequence
 from typing import Any
 
 from fantasy_ga.backends import EngineBackend, get_backend
@@ -14,6 +15,28 @@ from fantasy_ga.configs import (
     ModelConfig,
     Site,
 )
+
+
+def _encode_teams(teams: Sequence[str | int]) -> list[int]:
+    label_to_id: dict[str | int, int] = {}
+    encoded: list[int] = []
+    next_id = 0
+    for raw in teams:
+        if isinstance(raw, str):
+            key: str | int = raw.strip()
+            if not key:
+                encoded.append(next_id)
+                next_id += 1
+                continue
+        else:
+            key = int(raw)
+        tid = label_to_id.get(key)
+        if tid is None:
+            tid = next_id
+            label_to_id[key] = tid
+            next_id += 1
+        encoded.append(tid)
+    return encoded
 
 
 class LineupGenerator:
@@ -38,17 +61,39 @@ class LineupGenerator:
         self._backend: EngineBackend = get_backend(backend)
         self.id_to_name: dict = {}
         self.id_to_salary: dict = {}
+        self.id_to_team: dict[int, str] = {}
         self._internal_to_external_id: dict[int, str] = {}
         self.m: Any = None
         self._loaded_m: Any = None
+        self._team_ids: list[int] | None = None
+        self._loaded_teams: list[int] | None = None
         self.lineups: Any = []
         self.scores: Any = []
         self.pos_start_idx: int = 3
 
     def _sync_backend(self) -> None:
-        if self.m is not self._loaded_m:
+        if self.m is not self._loaded_m or self._team_ids is not self._loaded_teams:
             self._backend.set_matrix(self.m, self.pos_start_idx, self._salary_cap)
+            if (
+                self._cc.max_players_per_team is not None
+                or self._cc.min_teams is not None
+            ):
+                if self._team_ids is None:
+                    raise ValueError(
+                        "Team constraints require player team data (via read_csv or set_matrix(..., teams=...))"
+                    )
+                setter = getattr(self._backend, "set_team_constraints", None)
+                if setter is None:
+                    raise NotImplementedError(
+                        f"Backend {type(self._backend).__name__} does not support team constraints"
+                    )
+                setter(
+                    self._team_ids,
+                    self._cc.max_players_per_team,
+                    self._cc.min_teams,
+                )
             self._loaded_m = self.m
+            self._loaded_teams = self._team_ids
 
     def encode_position(self, s: str) -> list[int]:
         """
@@ -94,12 +139,16 @@ class LineupGenerator:
         with open(filepath) as f:
             reader = csv.DictReader(f)
             players = []
+            raw_teams: list[str] = []
             if self._cc.site == Site.DK:
                 for row in reader:
                     player_id = int(row["ID"])
                     salary = int(row["Salary"])
+                    team = (row.get("TeamAbbrev") or "").strip()
                     self.id_to_name[player_id] = row["Name"]
                     self.id_to_salary[player_id] = salary
+                    self.id_to_team[player_id] = team
+                    raw_teams.append(team)
                     players.append(
                         [player_id, salary, float(row["AvgPointsPerGame"])]
                         + self.encode_position(row["Roster Position"])
@@ -108,6 +157,7 @@ class LineupGenerator:
                 for idx, row in enumerate(reader):
                     salary = int(row["Salary"])
                     fpts = float(row["FPPG"] or 0.0)
+                    team = (row.get("Team") or "").strip()
                     name = (
                         row.get("Nickname")
                         or f"{row.get('First Name', '')} {row.get('Last Name', '')}".strip()
@@ -118,19 +168,31 @@ class LineupGenerator:
                     self._internal_to_external_id[idx] = row["Id"]
                     self.id_to_name[idx] = name
                     self.id_to_salary[idx] = salary
+                    self.id_to_team[idx] = team
+                    raw_teams.append(team)
                     players.append([idx, salary, fpts] + self.encode_position(pos_str))
             else:
                 raise ValueError(f"Unsupported site: {self._cc.site}")
-        self.set_matrix(players)
+        self.set_matrix(players, teams=raw_teams if any(raw_teams) else None)
 
-    def set_matrix(self, m: Any):
+    def set_matrix(self, m: Any, teams: Sequence[str | int] | None = None):
         """
         Set the player matrix directly using a 2D sequence or numpy array.
 
         Args:
             m (Sequence[Sequence[float]] | np.ndarray): Player matrix where each row consists of id, salary, fpts followed by a vector of positions for the corresponding sport.
+            teams (Sequence[str | int], optional): Team identifier per player row for team-stacking constraints.
         """
+        if teams is not None:
+            if len(teams) != len(m):
+                raise ValueError(
+                    f"teams length ({len(teams)}) must match player count ({len(m)})"
+                )
+            self._team_ids = _encode_teams(teams)
+        else:
+            self._team_ids = None
         self.m = m
+        self._loaded_m = None
         self._sync_backend()
 
     def export_csv(self, filepath: str, top_n: int = None, min_diff: int = 1):

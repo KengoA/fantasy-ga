@@ -133,10 +133,21 @@ Run `fantasy-ga --help` for all options or `fantasy-ga --version` to check the i
 `LineupGenerator` delegates all GA computation to an `EngineBackend` (`fantasy_ga.backends.EngineBackend`):
 
 - `"auto"` (default): Uses `RustBackend` (`fantasy-ga-rs`) if installed, then `GarsBackend` (`gars`), otherwise falls back to `NumPyBackend`.
-- `"gars"`: Requires `fantasy-ga[gars]`. Delegates the GA and Expression IR evaluation (`genes.sum_lookup`) to `gars` (`GA` + `GASession`), ~5.3x faster than NumPy with zero custom Rust code in `fantasy-ga`.
+- `"gars"`: Requires `fantasy-ga[gars]` (`gars>=0.12.0`). Evaluates lineups via standalone `Expr.eval_batch`, injects caller scores directly into `GASession.tell()` during `breed()` without redundant re-evaluation, and compiles salary-cap and team-stacking rules (`genes.sum_lookup`, `genes.group_count_max`, `genes.count_distinct`) into Rust Expression IR.
 - `"rust"`: Requires `fantasy-ga[rust]`. Runs the entire `fit()` loop in native Rust using `u64` position bitmasks and zero per-generation Python/FFI overhead.
 - `"numpy"`: Requires `fantasy-ga[numpy]`. Uses vectorized NumPy operations.
 - Custom: Pass any object implementing `EngineBackend` to `LineupGenerator(cc, mc, backend=...)`.
+
+### Team-Stacking & Diversity Constraints
+
+Configure `max_players_per_team` and `min_teams` on `ContestConfig` (or via `--max-players-per-team` and `--min-teams` on the CLI). Team labels are read automatically from DraftKings (`TeamAbbrev`) and FanDuel (`Team`) CSVs, or passed explicitly via `model.set_matrix(m, teams=[...])`:
+
+```python
+cc = ContestConfig(Site.DK, League.NBA, max_players_per_team=2, min_teams=5)
+model = LineupGenerator(cc, ModelConfig(), backend="gars")
+model.read_csv("examples/DraftKings/NBA/DKSalariesExample.csv")
+model.fit()
+```
 
 See [scripts/README.md](scripts/README.md) for full details.
 

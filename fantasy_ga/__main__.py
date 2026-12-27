@@ -119,6 +119,22 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["auto", "gars", "rust", "numpy"],
         help="Compute backend (default: auto)",
     )
+    parser.add_argument(
+        "--max-players-per-team",
+        "--max_players_per_team",
+        dest="max_players_per_team",
+        type=int,
+        default=None,
+        help="Optional maximum players allowed from any single team",
+    )
+    parser.add_argument(
+        "--min-teams",
+        "--min_teams",
+        dest="min_teams",
+        type=int,
+        default=None,
+        help="Optional minimum distinct teams required in a lineup",
+    )
     return parser
 
 
@@ -138,7 +154,12 @@ def main():
             f"Unsupported league {args.league!r}. Choose from: nba, nfl, mlb, nhl"
         )
 
-    cc = ContestConfig(site, league)
+    cc = ContestConfig(
+        site,
+        league,
+        max_players_per_team=args.max_players_per_team,
+        min_teams=args.min_teams,
+    )
     mc = ModelConfig(
         n_pop=args.n_pop,
         n_gen=args.n_gen,

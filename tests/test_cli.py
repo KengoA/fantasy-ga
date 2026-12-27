@@ -40,6 +40,39 @@ def test_cli_main(monkeypatch, tmp_path, capsys):
     assert "Salary Total:" in captured.out
     assert "Expected FPTS:" in captured.out
 
+    # CLI with --backend gars and team-stacking constraints
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fantasy-ga",
+            "--data-path",
+            "examples/DraftKings/NBA/DKSalariesExample.csv",
+            "--site",
+            "dk",
+            "--league",
+            "nba",
+            "--backend",
+            "gars",
+            "--max-players-per-team",
+            "2",
+            "--min-teams",
+            "4",
+            "--n-pop",
+            "60",
+            "--n-gen",
+            "6",
+            "--n-breed",
+            "10",
+            "--n-mutate",
+            "10",
+            "--n-compound",
+            "2",
+        ],
+    )
+    runpy.run_module("fantasy_ga.__main__", run_name="__main__")
+    assert "[Best Lineup] (backend=GarsBackend)" in capsys.readouterr().out
+
 
 def test_cli_validation_and_no_valid_lineup(monkeypatch, tmp_path, capsys):
     # Invalid site

@@ -11,9 +11,16 @@ def test_contest_config_default_values():
 
 
 def test_contest_config_custom_values():
-    config = ContestConfig(site=Site.FD, league=League.NFL)
+    config = ContestConfig(
+        site=Site.FD,
+        league=League.NFL,
+        max_players_per_team=4,
+        min_teams=3,
+    )
     assert config.site == Site.FD
     assert config.league == League.NFL
+    assert config.max_players_per_team == 4
+    assert config.min_teams == 3
 
 
 # Failure cases for ContestConfig
@@ -25,6 +32,20 @@ def test_contest_config_invalid_site():
 def test_contest_config_invalid_league():
     with pytest.raises(ValueError):
         ContestConfig(site=Site.DK, league="invalid_league")
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"max_players_per_team": 0},
+        {"min_teams": -1},
+        {"max_players_per_team": True},
+        {"min_teams": "two"},
+    ],
+)
+def test_contest_config_invalid_team_rules(kwargs):
+    with pytest.raises(ValueError, match="must be an integer >= 1"):
+        ContestConfig(**kwargs)
 
 
 # Normal cases for ModelConfig

@@ -1,5 +1,7 @@
 """Vectorized NumPy implementation of the GA engine backend."""
 
+from collections.abc import Sequence
+
 import numpy as np
 
 
@@ -18,6 +20,9 @@ class NumPyBackend:
         self._pos_candidates: list[np.ndarray] = []
         self._sorted_order: np.ndarray | None = None
         self._sorted_ids: np.ndarray | None = None
+        self._team_ids: np.ndarray | None = None
+        self._max_per_team: int | None = None
+        self._min_teams: int | None = None
 
     def set_matrix(
         self, m: list[list[float]] | np.ndarray, pos_start_idx: int, salary_cap: int
@@ -25,6 +30,9 @@ class NumPyBackend:
         arr = np.asarray(m, dtype=float)
         self._pos_start_idx = pos_start_idx
         self._salary_cap = salary_cap
+        self._team_ids = None
+        self._max_per_team = None
+        self._min_teams = None
         if arr.size == 0 or len(arr) == 0:
             self._n_pos = 0
             self._ids = np.empty(0, dtype=int)
@@ -47,6 +55,32 @@ class NumPyBackend:
         ]
         self._sorted_order = np.argsort(self._ids)
         self._sorted_ids = self._ids[self._sorted_order]
+
+    def set_team_constraints(
+        self,
+        team_ids: Sequence[int] | None,
+        max_players_per_team: int | None = None,
+        min_teams: int | None = None,
+    ) -> None:
+        if team_ids is None or (max_players_per_team is None and min_teams is None):
+            self._team_ids = None
+            self._max_per_team = None
+            self._min_teams = None
+            return
+        t_arr = np.asarray(team_ids, dtype=int)
+        if (
+            self._ids is not None
+            and len(self._ids) > 0
+            and len(t_arr) != len(self._ids)
+        ):
+            raise ValueError(
+                f"team_ids length ({len(t_arr)}) must match player count ({len(self._ids)})"
+            )
+        if np.any(t_arr < 0):
+            raise ValueError("team_ids must be non-negative integers")
+        self._team_ids = t_arr
+        self._max_per_team = max_players_per_team
+        self._min_teams = min_teams
 
     def _ensure_slots_nonempty(self) -> None:
         for j, cands in enumerate(self._pos_candidates):
@@ -116,6 +150,14 @@ class NumPyBackend:
         sorted_r = np.sort(rows, axis=1)
         all_unique = np.all(sorted_r[:, 1:] != sorted_r[:, :-1], axis=1)
         valid = (salaries <= self._salary_cap) & all_unique
+        if self._team_ids is not None:
+            sorted_t = np.sort(self._team_ids[rows], axis=1)
+            if self._min_teams is not None:
+                n_distinct = 1 + np.sum(sorted_t[:, 1:] != sorted_t[:, :-1], axis=1)
+                valid = valid & (n_distinct >= self._min_teams)
+            if self._max_per_team is not None and self._max_per_team < self._n_pos:
+                k = self._max_per_team
+                valid = valid & (~np.any(sorted_t[:, k:] == sorted_t[:, :-k], axis=1))
         return np.where(valid, fpts, -1.0)
 
     def _breed_rows(
