@@ -153,12 +153,14 @@ See [scripts/README.md](scripts/README.md) for full details.
 
 ### Benchmarks
 
-Measured on `0.8.0+` (Apple Silicon, macOS, CPython 3.14.0) with `examples/DraftKings/NBA/DKSalariesExample.csv` (warmed up):
+Measured on Linux `x86_64` (`gars 0.12.0`, `fantasy-ga-rs 0.11.1`, `numpy 2.5.5`, 5 runs each) with `examples/DraftKings/NBA/DKSalariesExample.csv`:
 
-| Workload | `numpy` | `rust` | Speedup |
-|---|---:|---:|---:|
-| Standard (`n_pop=2000, n_gen=32, n_compound=10`) | 80.2 ms | 6.8 ms | ~11.8x |
-| Heavy (`n_pop=5000, n_gen=64, n_compound=15`) | 275.1 ms | 32.8 ms | ~8.4x |
+| Workload | `numpy` | `gars` | `rust` | `gars` vs `numpy` | `rust` vs `numpy` |
+|---|---:|---:|---:|---:|---:|
+| Standard (`n_pop=2000, n_gen=32, n_compound=10`) | 241.6 ms (255.6) | 18.1 ms (255.6) | 14.1 ms (255.6) | ~13.4x | ~17.1x |
+| Heavy (`n_pop=5000, n_gen=64, n_compound=15`) | 671.6 ms (255.5) | 54.8 ms (255.7) | 43.0 ms (255.6) | ~12.3x | ~15.6x |
+
+Values in parentheses are best FPTS (`n_breed=100, n_mutate=100` for both workloads).
 
 ---
 
